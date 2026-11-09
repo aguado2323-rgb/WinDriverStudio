@@ -6,7 +6,7 @@ Utilidad de mantenimiento para Windows 10 (2004+) y 11 que reúne en una interfa
 
 En **Releases** está `WinDriverStudio.exe`: un único archivo que no se instala. Cópialo a cualquier carpeta o USB y ábrelo. Windows pedirá permisos de administrador al abrirlo; si los rechazas, se cierra.
 
-Las preferencias se guardan en una carpeta `config/` **junto al .exe**, así que viajan con él. Si esa carpeta no admite escritura (Program Files, USB protegido), usa `%LOCALAPPDATA%\\WinDriverStudio`. No toca el registro salvo en las acciones que tú lances, como la configuración MSI.
+Las preferencias se guardan en una carpeta `config/` **junto al .exe**, así que viajan con él. Si esa carpeta no admite escritura (Program Files, USB protegido), usa `%LOCALAPPDATA%\WinDriverStudio`. No toca el registro salvo en las acciones que tú lances, como la configuración MSI.
 
 La primera vez, SmartScreen puede avisar porque el ejecutable no está firmado: «Más información» > «Ejecutar de todas formas».
 
