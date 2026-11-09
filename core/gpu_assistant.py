@@ -9,12 +9,11 @@ import shutil
 import stat
 import subprocess
 import tempfile
-import webbrowser
 from pathlib import Path
 from typing import Any
 
-from core.process import (LogFn, check_cancelled, powershell_json, ps_quote, require_admin, resolve_tool,
-                          run_command, tool_available)
+from core.process import (LogFn, check_cancelled, open_url, powershell_json, ps_quote, require_admin,
+                          resolve_tool, run_command, tool_available)
 
 # Siempre contra el repositorio oficial «winget»: una fuente añadida por terceros podría
 # publicar un paquete con el mismo ID y se instalaría con permisos de administrador.
@@ -163,7 +162,7 @@ def install_gpu_package(vendor: str, settings: Any, log: LogFn) -> bool:
 def open_official_page(vendor: str, profile: str, log: LogFn) -> str:
     url = OFFICIAL_PAGES.get(vendor, OFFICIAL_PAGES["intel"]).get(profile, "")
     if url:
-        webbrowser.open(url)
+        open_url(url)
         log(f"Abierta la página oficial: {url}")
     return url
 

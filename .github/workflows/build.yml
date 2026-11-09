@@ -42,6 +42,16 @@ jobs:
       - name: Tests (Windows real, como administrador)
         run: python -m unittest discover -s tests -v
 
+      - name: Resolución 1920x1080 para las capturas
+        continue-on-error: true
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Capturas de la interfaz (datos de demostración)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python tests/ui_snapshots.py
+
       - name: Import check (real Windows modules)
         run: python -c "import sys; sys.path.insert(0,'.'); import wmi, win32com.client, pythoncom, win32serviceutil, customtkinter; import ui.app, core.scanner_engine; print('imports ok')"
 
@@ -49,7 +59,7 @@ jobs:
         run: >
           pyinstaller main.py --name WinDriverStudio --onefile --windowed --uac-admin
           --noconfirm --clean --collect-all customtkinter
-          --hidden-import win32timezone
+          --hidden-import win32timezone --add-data "ui/assets;ui/assets"
 
       - name: Package portable zip
         shell: pwsh

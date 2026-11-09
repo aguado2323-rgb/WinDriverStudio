@@ -338,6 +338,21 @@ def ps_quote(value: str) -> str:
     return "'" + re.sub(r"(['‘’‚‛])", r"\1\1", value) + "'"
 
 
+def open_url(url: str) -> None:
+    """Abre una web en el navegador del usuario SIN permisos de administrador.
+
+    La app corre elevada; abrir el navegador directamente lo heredaría (un navegador elevado
+    es un riesgo). explorer.exe delega en la sesión normal del usuario.
+    """
+    if not url.startswith("https://") or any(c in url for c in '"\r\n'):
+        raise ValueError("Solo se abren direcciones https.")
+    if IS_WINDOWS:
+        subprocess.Popen([str(system_dir().parent / "explorer.exe"), url], creationflags=CREATE_NO_WINDOW)
+    else:
+        import webbrowser
+        webbrowser.open(url)
+
+
 _INSTANCE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_&.#{}\-\\ ]{2,400}$")
 
 
