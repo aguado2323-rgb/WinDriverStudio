@@ -61,7 +61,7 @@ jobs:
           Get-FileHash dist/WinDriverStudio.exe, WinDriverStudio-portable.zip -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Out-File -Encoding ascii SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: WinDriverStudio-portable
           path: |
