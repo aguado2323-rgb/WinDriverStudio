@@ -704,6 +704,7 @@ class WinDriverStudioApp(ctk.CTk):
         Estrecho: esquema arriba y debajo hallazgos | actualizaciones."""
         for w in (self.eq_diagram, self.eq_findings, self.eq_updates):
             w.grid_forget()
+        self.eq_title.configure(wraplength=1150 if self.wide else 720)
         if self.wide:
             self.eq_diagram.grid(row=1, column=0, sticky="new", padx=(0, 10))
             self.eq_updates.grid(row=1, column=1, sticky="new", padx=(10, 0))
@@ -805,8 +806,8 @@ class WinDriverStudioApp(ctk.CTk):
             var = tk.BooleanVar(value=previous.get(key, True))
             var.trace_add("write", lambda *_: self._update_install_label())
             self.update_vars[key] = (var, title, key)
-            text(r, title, 14, "semibold", wrap=220).grid(row=0, column=1, sticky="w")
-            text(r, detail, 12, color="sub", wrap=220).grid(row=1, column=1, sticky="w")
+            text(r, title, 14, "semibold", wrap=420 if self.wide else 220).grid(row=0, column=1, sticky="w")
+            text(r, detail, 12, color="sub", wrap=420 if self.wide else 220).grid(row=1, column=1, sticky="w")
             ctk.CTkCheckBox(r, text="", variable=var, width=24, fg_color=C["accent"], hover_color=C["accent_hover"],
                             border_color=C["sub"], checkmark_color=C["accent_ink"], corner_radius=6,
                             checkbox_width=22, checkbox_height=22).grid(row=0, column=2, rowspan=2, padx=(8, 0))
