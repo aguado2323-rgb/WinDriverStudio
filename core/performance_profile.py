@@ -42,7 +42,8 @@ def pause_services(names: list[str], settings: Any, log: LogFn) -> dict[str, Any
 
     require_admin("Pausar servicios")
     names = [n for n in names if n in OPTIONAL_SERVICES]
-    previous = settings.load_services_snapshot().get("services", {})
+    previous = {k: v for k, v in settings.load_services_snapshot().get("services", {}).items()
+                if k in OPTIONAL_SERVICES}
     states = service_states(log)
     snapshot = {"created_at": dt.datetime.now().isoformat(timespec="seconds"),
                 "services": {**previous, **{n: states.get(n, "unknown") for n in names if n not in previous}}}
@@ -73,6 +74,10 @@ def restore_services(settings: Any, log: LogFn) -> dict[str, Any]:
         return {"started": []}
     started = []
     for name, state in snap.items():
+        # El snapshot es un archivo editable: solo se arrancan servicios de la lista permitida.
+        if name not in OPTIONAL_SERVICES:
+            log(f"{name}: no está en la lista de servicios opcionales; se ignora.")
+            continue
         if state != "running":
             continue
         try:

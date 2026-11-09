@@ -3,6 +3,7 @@ lanzador de PyInstaller."""
 from __future__ import annotations
 
 import datetime as dt
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -80,7 +81,18 @@ def list_msi_devices(log: LogFn) -> list[dict[str, Any]]:
     return devices
 
 
+_REG_PATH = re.compile(r"^SYSTEM\\CurrentControlSet\\Enum\\PCI\\[A-Za-z0-9&_]{4,200}\\[A-Za-z0-9&_.]{1,200}$")
+
+
+def validate_reg_path(reg_path: str) -> str:
+    """Solo claves de dispositivos PCI: impide escribir en cualquier otra parte del registro."""
+    if not _REG_PATH.match(reg_path or ""):
+        raise ValueError(f"Ruta de registro no permitida: {reg_path!r}")
+    return reg_path
+
+
 def backup_interrupt_settings(reg_path: str, destination_dir: str, log: LogFn) -> str:
+    validate_reg_path(reg_path)
     dest = Path(destination_dir)
     dest.mkdir(parents=True, exist_ok=True)
     safe = reg_path.split("\\")[-2].replace("&", "_")[:60]
@@ -98,6 +110,9 @@ def set_msi(reg_path: str, enabled: bool, priority: str, backup_dir: str, log: L
     import winreg
 
     require_admin("Configurar MSI")
+    validate_reg_path(reg_path)
+    if priority not in PRIORITIES.values():
+        raise ValueError(f"Prioridad no válida: {priority}")
     try:
         backup_interrupt_settings(reg_path, backup_dir, log)
     except RuntimeError as exc:
@@ -167,7 +182,7 @@ def build_executable(options: dict[str, bool], project_root: str, log: LogFn) ->
     if options.get("uac_admin"):
         # Añade al manifiesto requestedExecutionLevel=requireAdministrator: Windows muestra el aviso UAC estándar.
         args.append("--uac-admin")
-    res = run_command(args, log)
+    res = run_command(args, log, timeout=1800)
     if res.ok:
         log(f"Ejecutable generado en {root / 'dist'}")
     return res.returncode

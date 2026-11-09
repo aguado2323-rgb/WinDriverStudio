@@ -6,7 +6,7 @@ Utilidad de mantenimiento para Windows 10 (2004+) y 11 que reúne en una interfa
 
 En **Releases** está `WinDriverStudio.exe`: un único archivo que no se instala. Cópialo a cualquier carpeta o USB y ábrelo. Windows pedirá permisos de administrador al abrirlo; si los rechazas, se cierra.
 
-Las preferencias se guardan en una carpeta `config/` **junto al .exe**, así que viajan con él. No escribe nada en AppData ni en el registro (salvo las acciones que tú lances, como la configuración MSI).
+Las preferencias se guardan en una carpeta `config/` **junto al .exe**, así que viajan con él. Si esa carpeta no admite escritura (Program Files, USB protegido), usa `%LOCALAPPDATA%\\WinDriverStudio`. No toca el registro salvo en las acciones que tú lances, como la configuración MSI.
 
 La primera vez, SmartScreen puede avisar porque el ejecutable no está firmado: «Más información» > «Ejecutar de todas formas».
 
@@ -39,13 +39,22 @@ python main.py
 | `core/advanced_diagnostics.py` | MSI/prioridad de interrupciones con copia `.reg`, `Get-AuthenticodeSignature`, PyInstaller |
 | `ui/app.py` | Interfaz CustomTkinter, tema claro/oscuro, registro de comandos |
 
-## Decisiones de seguridad
+## Seguridad
+
+La app se ejecuta como administrador, así que cualquier dato que lea (archivos de configuración, zips, inventarios, salidas de comandos) se trata como no confiable.
 
 - **Sin auto-elevación**: solo se lee `IsUserAnAdmin()` para mostrar el modo y avisar.
-- **Almacén de controladores**: se eliminan solo paquetes con una versión más nueva del mismo INF y proveedor, y **sin `/uninstall` ni `/force`**, de modo que pnputil rechaza cualquiera en uso. Es más seguro que `pnputil /delete-driver oem*.inf /uninstall`, que además no admite comodines.
+- **Ejecutables por ruta absoluta**: `pnputil`, `dism`, `sfc`, `reg`, `netsh`, PowerShell… se lanzan desde `System32`, y winget desde su ruta oficial. Nunca se resuelven por nombre, para evitar que un `pnputil.exe` plantado junto al .exe portable se ejecute como administrador. Los procesos hijos arrancan con `System32` como directorio de trabajo, y desde el código fuente también se quita el directorio actual de la búsqueda de DLL.
+- **winget**: siempre contra la fuente oficial `--source winget`, para que una fuente de terceros no pueda suplantar un paquete. Los ID de GPU deben pertenecer al espacio de nombres del fabricante (`Nvidia.`, `AMD.`, `Intel.`), y los runtimes, a una lista cerrada.
+- **Instalador gráfico local**: se copia a una carpeta temporal privada, se verifica sobre esa copia que la firma Authenticode es válida y del fabricante (NVIDIA, AMD o Intel) y se ejecuta la copia. Así no se puede sustituir el archivo entre la comprobación y la ejecución. Los parámetros de instalación limpia solo admiten opciones simples (`-s`, `/clean`).
+- **Archivos editables**: `services_snapshot.json` solo puede arrancar servicios de la lista permitida. La configuración MSI solo escribe en claves `Enum\PCI`. Los IDs de dispositivo se validan antes de pasarlos a pnputil. Los JSON tienen tamaño máximo y el inventario importado se sanea.
+- **Zips de copia**: protección contra *zip-slip*, enlaces simbólicos y bombas zip.
+- **Caché de sombreadores**: el borrado no sigue enlaces simbólicos ni uniones NTFS, para que no pueda redirigirse a carpetas del sistema.
+- **Almacén de controladores**: solo se borran paquetes con versión más nueva del mismo INF, y sin `/uninstall` ni `/force`.
 - **Punto de restauración**: si el switch está activo y no se puede crear, la acción se cancela.
-- **Instalador gráfico local**: se verifica su firma Authenticode antes de ejecutarlo y solo se le pasan argumentos.
-- **Servicios**: solo se detienen; el tipo de inicio nunca cambia.
+- **Una sola instancia** y **una sola acción de cambio a la vez**: dos instalaciones simultáneas podrían dejar el sistema a medias.
+- **Registro** rotativo en `config/logs/` (5 × 1 MB) para diagnosticar incidencias.
+- **CI**: permisos mínimos, versiones fijadas, `pip-audit` de dependencias, tests de seguridad en Windows y Dependabot.
 
 ## Comprueba en tu equipo
 

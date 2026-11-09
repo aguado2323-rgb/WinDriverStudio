@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.process import LogFn, powershell_json, require_admin, run_command, run_powershell
+from core.process import LogFn, powershell_json, require_admin, run_command, run_powershell, validate_instance_id
 from core.scanner_engine import error_description
 
 
@@ -14,7 +14,8 @@ def error_devices(devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def restart_device(instance_id: str, log: LogFn) -> bool:
     require_admin("Reiniciar dispositivo")
-    res = run_command(["pnputil", "/restart-device", instance_id], log, ok_codes=(0, 3010))
+    res = run_command(["pnputil", "/restart-device", validate_instance_id(instance_id)], log, ok_codes=(0, 3010),
+                      timeout=120)
     return res.returncode in (0, 3010)
 
 
@@ -62,7 +63,8 @@ def refresh_displays(log: LogFn) -> int:
     count = 0
     for dev in conn.query("SELECT Name, DeviceID FROM Win32_PnPEntity WHERE PNPClass='Display'"):
         log(f"Reiniciando {dev.Name}…")
-        if run_command(["pnputil", "/restart-device", dev.DeviceID], log, ok_codes=(0, 3010)).returncode in (0, 3010):
+        if run_command(["pnputil", "/restart-device", validate_instance_id(dev.DeviceID)], log, ok_codes=(0, 3010),
+                       timeout=120).returncode in (0, 3010):
             count += 1
     log(f"{count} adaptador(es) de pantalla reiniciados; Windows vuelve a leer el EDID de los monitores.")
     return count
@@ -89,7 +91,8 @@ def remove_devices(instance_ids: list[str], log: LogFn) -> dict[str, int]:
     require_admin("Quitar dispositivos desconectados")
     removed, failed = 0, 0
     for iid in instance_ids:
-        res = run_command(["pnputil", "/remove-device", iid], log, ok_codes=(0, 3010))
+        res = run_command(["pnputil", "/remove-device", validate_instance_id(iid)], log, ok_codes=(0, 3010),
+                          timeout=120)
         if res.returncode in (0, 3010):
             removed += 1
         else:

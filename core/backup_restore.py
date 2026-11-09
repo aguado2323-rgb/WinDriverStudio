@@ -33,7 +33,7 @@ def export_drivers(destination_dir: str, log: LogFn) -> str:
     dest.mkdir(parents=True, exist_ok=True)
     stamp = f"{socket.gethostname()}_{dt.datetime.now():%Y%m%d_%H%M}"
     with tempfile.TemporaryDirectory(prefix="wds_export_") as tmp:
-        res = run_command(["pnputil", "/export-driver", "*", tmp], log)
+        res = run_command(["pnputil", "/export-driver", "*", tmp], log, timeout=1800)
         if not res.ok:
             raise RuntimeError("pnputil no pudo exportar los controladores.")
         count = len(list(Path(tmp).rglob("*.inf")))
@@ -41,6 +41,28 @@ def export_drivers(destination_dir: str, log: LogFn) -> str:
         archive = shutil.make_archive(str(dest / f"drivers_{stamp}"), "zip", tmp)
     log(f"Copia de seguridad guardada en {archive}")
     return archive
+
+
+MAX_ZIP_FILES = 20_000
+MAX_ZIP_BYTES = 8 * 1024**3
+
+
+def safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:
+    """Extrae comprobando cada ruta (zip-slip), enlaces y el tamaño total (bomba zip)."""
+    root = dest.resolve()
+    members = zf.infolist()
+    if len(members) > MAX_ZIP_FILES:
+        raise ValueError("El zip tiene demasiados archivos para ser una copia de controladores.")
+    if sum(m.file_size for m in members) > MAX_ZIP_BYTES:
+        raise ValueError("El zip descomprimido ocupa demasiado para ser una copia de controladores.")
+    for m in members:
+        name = m.filename.replace("\\", "/")
+        target = (root / name).resolve()
+        if name.startswith("/") or ":" in name or not target.is_relative_to(root):
+            raise ValueError(f"Ruta no permitida dentro del zip: {m.filename}")
+        if (m.external_attr >> 16) & 0o170000 == 0o120000:
+            raise ValueError(f"El zip contiene un enlace simbólico: {m.filename}")
+    zf.extractall(root)
 
 
 def restore_drivers(archive_path: str, log: LogFn) -> bool:
@@ -51,13 +73,8 @@ def restore_drivers(archive_path: str, log: LogFn) -> bool:
         raise ValueError("El archivo seleccionado no es un .zip válido.")
     with tempfile.TemporaryDirectory(prefix="wds_restore_") as tmp:
         with zipfile.ZipFile(path) as zf:
-            root = Path(tmp).resolve()
-            for member in zf.infolist():
-                target = (root / member.filename).resolve()
-                if not str(target).startswith(str(root)):
-                    raise ValueError(f"Ruta no permitida dentro del zip: {member.filename}")
-            zf.extractall(tmp)
+            safe_extract(zf, Path(tmp))
         log(f"Restaurando desde {path.name}…")
         res = run_command(["pnputil", "/add-driver", str(Path(tmp) / "*.inf"), "/subdirs", "/install"], log,
-                          ok_codes=(0, 259, 3010))
+                          ok_codes=(0, 259, 3010), timeout=3600)
     return res.returncode in (0, 259, 3010)

@@ -6,14 +6,47 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
+import tempfile
 import webbrowser
 from pathlib import Path
 from typing import Any
 
-from core.process import LogFn, powershell_json, ps_quote, require_admin, run_command
+from core.process import (LogFn, check_cancelled, powershell_json, ps_quote, require_admin, resolve_tool,
+                          run_command, tool_available)
 
-WINGET_FLAGS = ["--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
+# Siempre contra el repositorio oficial «winget»: una fuente añadida por terceros podría
+# publicar un paquete con el mismo ID y se instalaría con permisos de administrador.
+WINGET_SOURCE = ["--source", "winget"]
+WINGET_FLAGS = [*WINGET_SOURCE, "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
+
+# Los ID de winget llevan el espacio de nombres del editor. Solo se aceptan los del fabricante.
+VENDOR_ID_PREFIX = {"nvidia": ("Nvidia.", "NVIDIA."), "amd": ("AMD.",), "intel": ("Intel.",)}
+# Firmante Authenticode esperado en los instaladores descargados de la web oficial.
+VENDOR_SIGNER = {"nvidia": "NVIDIA Corporation", "amd": "Advanced Micro Devices", "intel": "Intel Corporation"}
+_WINGET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_\-]{1,127}$")
+_INSTALLER_ARG = re.compile(r"^[-/][A-Za-z0-9][A-Za-z0-9_\-]{0,40}(=[A-Za-z0-9_.\-]{1,60})?$")
+
+
+def validate_winget_id(vendor: str, package_id: str) -> str:
+    package_id = (package_id or "").strip()
+    if not _WINGET_ID.match(package_id):
+        raise ValueError(f"ID de winget no válido: {package_id!r}")
+    prefixes = VENDOR_ID_PREFIX.get(vendor)
+    if prefixes and not package_id.startswith(prefixes):
+        raise ValueError(f"El ID «{package_id}» no pertenece a {vendor.upper()} (debe empezar por "
+                         f"{' o '.join(prefixes)}).")
+    return package_id
+
+
+def validate_installer_args(text: str) -> list[str]:
+    """Solo opciones simples tipo -s, -clean o /quiet=1: nada de rutas, comillas ni encadenados."""
+    args = (text or "").split()
+    bad = [a for a in args if not _INSTALLER_ARG.match(a)]
+    if bad or len(args) > 8:
+        raise ValueError(f"Parámetros de instalación no permitidos: {' '.join(bad) or text}")
+    return args
 
 # Páginas oficiales de descarga por fabricante y perfil.
 OFFICIAL_PAGES: dict[str, dict[str, str]] = {
@@ -68,7 +101,7 @@ def detect_gpus(log: LogFn) -> list[dict[str, Any]]:
 
 
 def winget_available() -> bool:
-    return shutil.which("winget") is not None
+    return tool_available("winget")
 
 
 def winget_package_status(package_id: str, log: LogFn) -> dict[str, Any]:
@@ -76,14 +109,12 @@ def winget_package_status(package_id: str, log: LogFn) -> dict[str, Any]:
     if not winget_available():
         log("winget no está disponible. Instala «App Installer» desde Microsoft Store.")
         return {"id": package_id, "exists": False, "installed": False, "upgradable": False}
-    show = run_command(["winget", "show", "--id", package_id, "--exact", "--accept-source-agreements"],
-                       log, echo=True)
+    base = ["--id", package_id, "--exact", *WINGET_SOURCE, "--accept-source-agreements", "--disable-interactivity"]
+    show = run_command(["winget", "show", *base], log, echo=True, timeout=180)
     exists = show.ok
-    listed = run_command(["winget", "list", "--id", package_id, "--exact", "--accept-source-agreements"],
-                         None, echo=False)
+    listed = run_command(["winget", "list", *base], None, echo=False, timeout=180)
     installed = listed.ok and package_id.lower() in listed.output.lower()
-    upgr = run_command(["winget", "upgrade", "--id", package_id, "--exact", "--accept-source-agreements"],
-                       None, echo=False)
+    upgr = run_command(["winget", "upgrade", *base], None, echo=False, timeout=180)
     upgradable = installed and upgr.ok and package_id.lower() in upgr.output.lower()
     log(f"{package_id}: {'disponible' if exists else 'no encontrado en winget'}, "
         f"{'instalado' if installed else 'no instalado'}"
@@ -94,7 +125,8 @@ def winget_package_status(package_id: str, log: LogFn) -> dict[str, Any]:
 def winget_search_vendor(vendor: str, log: LogFn) -> list[dict[str, str]]:
     """Busca paquetes del fabricante para que el usuario elija el ID correcto."""
     query = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel"}.get(vendor, vendor)
-    res = run_command(["winget", "search", query, "--source", "winget", "--accept-source-agreements"], log)
+    res = run_command(["winget", "search", query, *WINGET_SOURCE, "--accept-source-agreements",
+                       "--disable-interactivity"], log, timeout=180)
     results = []
     for line in res.output.splitlines():
         parts = re.split(r"\s{2,}", line.strip())
@@ -110,6 +142,7 @@ def install_gpu_package(vendor: str, settings: Any, log: LogFn) -> bool:
     if not package_id:
         log(f"No hay ID de winget configurado para {vendor}. Configúralo en Ajustes.")
         return False
+    package_id = validate_winget_id(vendor, package_id)
     status = winget_package_status(package_id, log)
     if not status["exists"]:
         log("El ID configurado no existe en winget. Paquetes del fabricante disponibles:")
@@ -118,7 +151,7 @@ def install_gpu_package(vendor: str, settings: Any, log: LogFn) -> bool:
         return False
     verb = "upgrade" if status["installed"] else "install"
     args = ["winget", verb, "--id", package_id, "--exact", "--silent", *WINGET_FLAGS]
-    res = run_command(args, log, ok_codes=(0,))
+    res = run_command(args, log, ok_codes=(0,), timeout=3600)
     profile = settings.get("gpu_profile", "gaming")
     if res.ok:
         log(f"Paquete {package_id} {'actualizado' if verb == 'upgrade' else 'instalado'}. "
@@ -135,32 +168,48 @@ def open_official_page(vendor: str, profile: str, log: LogFn) -> str:
     return url
 
 
-def run_local_installer(installer_path: str, vendor: str, clean: bool, settings: Any, log: LogFn) -> int:
-    """Ejecuta un instalador descargado de la web oficial con sus propios parámetros de línea de comandos.
-
-    No modifica ni desempaqueta el ejecutable firmado: solo le pasa argumentos documentados.
-    """
-    require_admin("Ejecutar instalador gráfico")
-    path = Path(installer_path)
-    if not path.is_file() or path.suffix.lower() != ".exe":
-        raise FileNotFoundError("Selecciona el instalador .exe descargado de la web oficial.")
+def _verify_signature(path: Path, vendor: str, log: LogFn) -> bool:
     sig = powershell_json(
         f"Get-AuthenticodeSignature -LiteralPath {ps_quote(str(path))} | "
         "Select-Object @{n='Status';e={$_.Status.ToString()}},@{n='Signer';e={$_.SignerCertificate.Subject}} | "
         "ConvertTo-Json", log)
     if not sig or sig[0].get("Status") != "Valid":
         log("La firma digital del instalador no es válida. Instalación cancelada.")
-        return -1
-    log(f"Firma válida: {sig[0].get('Signer')}")
-    args = [str(path)]
+        return False
+    signer = str(sig[0].get("Signer") or "")
+    expected = VENDOR_SIGNER.get(vendor)
+    if expected and f"O={expected}" not in signer and f"CN={expected}" not in signer:
+        log(f"El instalador está firmado por «{signer}», no por {expected}. Instalación cancelada.")
+        return False
+    log(f"Firma válida: {signer}")
+    return True
+
+
+def run_local_installer(installer_path: str, vendor: str, clean: bool, settings: Any, log: LogFn) -> int:
+    """Ejecuta un instalador descargado de la web oficial con sus propios parámetros.
+
+    Seguridad: se copia a una carpeta temporal privada y se verifica la firma (válida y del
+    fabricante) sobre ESA copia, que es la que se ejecuta. Así nadie puede sustituir el archivo
+    entre la comprobación y la ejecución. No se modifica ni desempaqueta el ejecutable.
+    """
+    require_admin("Ejecutar instalador gráfico")
+    path = Path(installer_path)
+    if not path.is_file() or path.suffix.lower() != ".exe":
+        raise FileNotFoundError("Selecciona el instalador .exe descargado de la web oficial.")
+    extra: list[str] = []
     if clean:
-        extra = (settings.get(f"gpu_clean_install_args.{vendor}") or "").split()
-        if extra:
-            args += extra
-        else:
+        extra = validate_installer_args(settings.get(f"gpu_clean_install_args.{vendor}") or "")
+        if not extra:
             log("No hay parámetros de instalación limpia configurados para este fabricante; "
                 "se lanza el instalador estándar (elige «Instalación limpia» en su asistente).")
-    return run_command(args, log, ok_codes=(0, 1, 3010)).returncode
+    with tempfile.TemporaryDirectory(prefix="wds_inst_") as tmp:
+        copy = Path(tmp) / path.name
+        log(f"Copiando {path.name} a una carpeta privada para verificarlo…")
+        shutil.copyfile(path, copy)
+        check_cancelled()
+        if not _verify_signature(copy, vendor, log):
+            return -1
+        return run_command([str(copy), *extra], log, ok_codes=(0, 1, 3010), timeout=7200).returncode
 
 
 # ---------------------------------------------------------------------------
@@ -179,15 +228,67 @@ def shader_cache_dirs() -> list[Path]:
     ]
 
 
+_REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def _is_link(path: Path) -> bool:
+    """Enlace simbólico o unión (junction) de NTFS. Nunca se recorren ni se borra su destino."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return True
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    return bool(getattr(st, "st_file_attributes", 0) & _REPARSE)
+
+
+def _walk_files(path: Path):
+    """Recorre archivos sin cruzar enlaces ni uniones."""
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        try:
+            entries = list(os.scandir(current))
+        except OSError:
+            continue
+        for e in entries:
+            p = Path(e.path)
+            if _is_link(p):
+                continue
+            if e.is_dir(follow_symlinks=False):
+                stack.append(p)
+            else:
+                yield p
+
+
 def _dir_size(path: Path) -> int:
     total = 0
-    for root, _, files in os.walk(path):
-        for name in files:
-            try:
-                total += (Path(root) / name).stat().st_size
-            except OSError:
-                pass
+    for f in _walk_files(path):
+        try:
+            total += os.lstat(f).st_size
+        except OSError:
+            pass
     return total
+
+
+def _safe_remove(entry: Path) -> int:
+    """Borra un archivo o carpeta sin seguir enlaces. Un enlace se elimina como enlace,
+    sin tocar su destino. Devuelve los bytes liberados."""
+    if _is_link(entry):
+        try:
+            os.rmdir(entry) if entry.is_dir() else os.unlink(entry)
+        except OSError:
+            os.unlink(entry)
+        return 0
+    if entry.is_dir():
+        freed = 0
+        for child in list(entry.iterdir()):
+            freed += _safe_remove(child)
+        os.rmdir(entry)
+        return freed
+    size = os.lstat(entry).st_size
+    os.unlink(entry)
+    return size
 
 
 def shader_cache_summary(log: LogFn) -> list[dict[str, Any]]:
@@ -206,16 +307,11 @@ def clear_shader_cache(log: LogFn) -> dict[str, Any]:
     """Vacía el contenido de las carpetas de caché (no borra las carpetas). Se omiten archivos en uso."""
     freed, skipped = 0, 0
     for d in shader_cache_dirs():
-        if not d.is_dir():
+        if not d.is_dir() or _is_link(d):
             continue
         for entry in d.iterdir():
             try:
-                size = _dir_size(entry) if entry.is_dir() else entry.stat().st_size
-                if entry.is_dir():
-                    shutil.rmtree(entry)
-                else:
-                    entry.unlink()
-                freed += size
+                freed += _safe_remove(entry)
             except OSError:
                 skipped += 1
         log(f"Vaciada: {d}")
@@ -228,7 +324,7 @@ def clear_shader_cache(log: LogFn) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 def open_msconfig(log: LogFn) -> None:
     log("Abriendo Configuración del sistema (msconfig) > pestaña Arranque > «Arranque a prueba de errores».")
-    subprocess.Popen(["msconfig.exe", "-4"], creationflags=0)
+    subprocess.Popen([resolve_tool("msconfig"), "-4"])
 
 
 def reboot_to_advanced_startup(log: LogFn) -> None:

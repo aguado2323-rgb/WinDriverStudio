@@ -17,14 +17,36 @@ from pathlib import Path
 from typing import Any
 
 
+def _writable(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def _base_dir() -> Path:
-    """Directorio de config junto al ejecutable (PyInstaller) o junto al código fuente."""
+    """Config junto al ejecutable (modo portable) o junto al código fuente.
+
+    Si esa carpeta no admite escritura (p. ej. el .exe está en Program Files o en un USB de
+    solo lectura) se usa %LOCALAPPDATA%\\WinDriverStudio para no fallar al arrancar.
+    """
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent / "config"
-    return Path(__file__).resolve().parent
+        portable = Path(sys.executable).resolve().parent / "config"
+    else:
+        portable = Path(__file__).resolve().parent
+    if _writable(portable):
+        return portable
+    fallback = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "WinDriverStudio" / "config"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
 
 
 CONFIG_DIR = _base_dir()
+LOG_DIR = CONFIG_DIR / "logs"
 SETTINGS_FILE = CONFIG_DIR / "user_settings.json"
 IGNORE_FILE = CONFIG_DIR / "ignore_list.json"
 SNAPSHOT_FILE = CONFIG_DIR / "services_snapshot.json"
@@ -66,13 +88,18 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return result
 
 
+MAX_JSON_BYTES = 2_000_000
+
+
 def _read_json(path: Path, default: Any) -> Any:
     try:
+        if path.stat().st_size > MAX_JSON_BYTES:
+            raise ValueError("archivo demasiado grande")
         with path.open("r", encoding="utf-8") as fh:
             return json.load(fh)
     except FileNotFoundError:
         return copy.deepcopy(default)
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError, ValueError, UnicodeDecodeError):
         # Archivo corrupto: se conserva una copia y se vuelve a los valores por defecto.
         try:
             path.replace(path.with_suffix(path.suffix + ".corrupt"))
