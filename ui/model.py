@@ -117,11 +117,13 @@ def findings(views: list[DeviceView], runtimes: list[dict[str, Any]] | None,
     pending = [r for r in (runtimes or []) if r.get("installed") is False or r.get("upgradable")]
     if pending:
         names = ", ".join(r["name"] for r in pending)
-        out.append(Finding("update", f"{len(pending)} paquete(s) que usan los juegos y programas",
+        out.append(Finding("update", "Un paquete que usan los juegos y programas" if len(pending) == 1 else
+                           f"{len(pending)} paquetes que usan los juegos y programas",
                            f"{names}. {explain.GLOSSARY['runtime']}", "Ver en Sistema", "page:sistema", "package"))
     gone = [v for v in views if v.status == "info" and not v.raw.get("ignored")]
     if gone:
-        out.append(Finding("info", f"{len(gone)} aparato(s) que ya no están conectados",
+        out.append(Finding("info", "Un aparato que ya no está conectado" if len(gone) == 1 else
+                           f"{len(gone)} aparatos que ya no están conectados",
                            "Windows recuerda aparatos que conectaste alguna vez (pendrives, mandos, auriculares). "
                            "No es un problema; si quieres, puedes limpiarlos.", "Ver en Reparar", "page:reparar", "usb"))
     return out

@@ -180,10 +180,22 @@ class WinDriverStudioApp(ctk.CTk):
         mode = "Administrador" if self.admin else "Solo lectura"
         self.mode_label = text(right, mode, 13, color="sub" if self.admin else "amber")
         self.mode_label.pack(side="left", padx=(0, 12))
-        self.theme_btn = button(right, "", self.toggle_theme, width=118, height=34)
+        self.theme_btn = button(right, "", self.toggle_theme, width=110, height=34)
         self.theme_btn.pack(side="left")
         self._sync_theme_button()
         ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=C["sep"]).grid(row=0, column=0, sticky="sew")
+        self._brand_text = brand.winfo_children()[-1]
+        bar.bind("<Configure>", self._fit_topbar)
+
+    def _fit_topbar(self, event) -> None:
+        """En pantallas estrechas se ocultan el nombre y el modo para que quepan todas las pestañas."""
+        narrow = event.width < 1180
+        if narrow and self.mode_label.winfo_ismapped():
+            self.mode_label.pack_forget()
+            self._brand_text.pack_forget()
+        elif not narrow and not self.mode_label.winfo_ismapped():
+            self._brand_text.pack(side="left", padx=(10, 0))
+            self.mode_label.pack(side="left", padx=(0, 12), before=self.theme_btn)
 
     def _build_activity(self) -> None:
         wrap = ctk.CTkFrame(self, fg_color=C["card"], corner_radius=0)
@@ -1001,20 +1013,25 @@ class WinDriverStudioApp(ctk.CTk):
         r += 1
         facts = card(d, "tile", border=False)
         facts.grid(row=r, column=0, sticky="ew", padx=24)
-        facts.grid_columnconfigure(1, weight=1)
+        facts.grid_columnconfigure(0, weight=1)
         r += 1
-        for i, (k, val, hint) in enumerate(model.device_facts(v)):
-            text(facts, k, 13, color="sub").grid(row=2 * i, column=0, sticky="nw", padx=(16, 12), pady=(10, 0))
-            text(facts, val, 13, "semibold", wrap=280).grid(row=2 * i, column=1, sticky="w", padx=(0, 16), pady=(10, 0))
+        rows = model.device_facts(v)
+        for i, (k, val, hint) in enumerate(rows):
+            cell = ctk.CTkFrame(facts, fg_color="transparent")
+            cell.grid(row=2 * i, column=0, sticky="ew", padx=16, pady=(10, 8))
+            text(cell, k, 12, color="sub").pack(anchor="w")
+            text(cell, val, 14, "semibold", wrap=400).pack(anchor="w", pady=(1, 0))
             if hint:
-                text(facts, hint, 12, color="sub", wrap=280).grid(row=2 * i + 1, column=1, sticky="w", padx=(0, 16))
-        ctk.CTkFrame(facts, height=10, fg_color="transparent").grid(row=99, column=0)
+                text(cell, hint, 12, color="sub", wrap=400).pack(anchor="w", pady=(2, 0))
+            if i < len(rows) - 1:
+                ctk.CTkFrame(facts, height=1, fg_color=C["sep"]).grid(row=2 * i + 1, column=0, sticky="ew", padx=16)
         acts = ctk.CTkFrame(d, fg_color="transparent")
-        acts.grid(row=r, column=0, sticky="w", padx=20, pady=(12, 22))
+        acts.grid(row=r, column=0, sticky="w", padx=20, pady=(12, 4))
         button(acts, "Copiar datos para pedir ayuda", lambda: self._copy(model.technical_text(v))).pack(side="left", padx=4)
         button(acts, "Volver a revisarla" if v.status == "ignored" else "No revisar esta pieza",
                lambda: self.toggle_ignore(v)).pack(side="left", padx=4)
-        button(acts, "Abrir en Windows", self._open_devmgmt, kind="link").pack(side="left", padx=4)
+        button(d, "Abrir en el Administrador de dispositivos de Windows", self._open_devmgmt, kind="link").grid(
+            row=r + 1, column=0, sticky="w", padx=20, pady=(0, 18))
 
     def _copy(self, value: str) -> None:
         self.clipboard_clear()
@@ -1428,7 +1445,7 @@ class WinDriverStudioApp(ctk.CTk):
         if not sel:
             self.notify("Aparatos desconectados", "Primero pulsa «Buscar» y selecciona los que quieras quitar.")
             return
-        if self.confirm("Quitar aparatos", f"Windows olvidará {len(sel)} aparato(s). ¿Continuar?"):
+        if self.confirm("Quitar aparatos", f"Windows olvidará {len(sel)} {'aparato' if len(sel) == 1 else 'aparatos'}. ¿Continuar?"):
             self.run(repair.remove_devices, [d["device_id"] for d in sel], change=True,
                      change_label="Quitando aparatos desconectados",
                      on_done=lambda _r: self.run(repair.list_disconnected_devices,
