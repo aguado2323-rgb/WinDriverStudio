@@ -1,0 +1,7 @@
+customtkinter>=5.2.2
+pywin32>=306
+WMI>=1.5.1
+psutil>=5.9.8
+requests>=2.31.0
+packaging>=24.0
+pyinstaller>=6.6.0
