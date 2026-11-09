@@ -190,10 +190,13 @@ class WinDriverStudioApp(ctk.CTk):
     def _fit_topbar(self, event) -> None:
         """En pantallas estrechas se ocultan el nombre y el modo para que quepan todas las pestañas."""
         narrow = event.width < 1180
-        if narrow and self.mode_label.winfo_ismapped():
+        if narrow == getattr(self, "_topbar_narrow", None):
+            return
+        self._topbar_narrow = narrow
+        if narrow:
             self.mode_label.pack_forget()
             self._brand_text.pack_forget()
-        elif not narrow and not self.mode_label.winfo_ismapped():
+        else:
             self._brand_text.pack(side="left", padx=(10, 0))
             self.mode_label.pack(side="left", padx=(0, 12), before=self.theme_btn)
 

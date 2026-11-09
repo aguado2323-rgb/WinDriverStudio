@@ -178,14 +178,14 @@ CLASSES: dict[str, tuple[str, str]] = {
     "keyboard": ("Teclado, ratón y mandos", "mouse"), "mouse": ("Teclado, ratón y mandos", "mouse"),
     "xboxcomposite": ("Teclado, ratón y mandos", "mouse"), "camera": ("Cámaras", "camera"),
     "image": ("Cámaras", "camera"), "printer": ("Impresoras", "printer"), "printqueue": ("Impresoras", "printer"),
-    "processor": ("Procesador", "cpu"), "system": ("Componentes de la placa base", "board"),
-    "firmware": ("Componentes de la placa base", "board"), "computer": ("Componentes de la placa base", "board"),
+    "processor": ("Procesador", "cpu"), "system": ("Placa base", "board"),
+    "firmware": ("Placa base", "board"), "computer": ("Placa base", "board"),
     "softwaredevice": ("Dispositivos virtuales", "device"), "softwarecomponent": ("Dispositivos virtuales", "device"),
 }
 
 CATEGORY_ORDER = ["Tarjeta gráfica", "Red e Internet", "Sonido", "Altavoces y micrófonos", "Discos", "USB",
                   "Teclado, ratón y mandos", "Bluetooth", "Cámaras", "Pantallas", "Impresoras", "Procesador",
-                  "Controladoras de disco", "Componentes de la placa base", "Unidades", "Dispositivos virtuales", "Otros"]
+                  "Controladoras de disco", "Placa base", "Unidades", "Dispositivos virtuales", "Otros"]
 
 
 def category(pnp_class: str, name: str = "") -> tuple[str, str]:

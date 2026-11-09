@@ -175,7 +175,7 @@ def overview(hw: dict[str, Any], views: list[DeviceView]) -> dict[str, list[Node
         "board": Node("board", "board", "Placa base",
                       " ".join(x for x in (explain.clean_maker(board.get("manufacturer", "")), board.get("product", "")) if x)
                       or "Placa base",
-                      _worst([v for v in views if v.category == "Componentes de la placa base"]), "group:Componentes de la placa base"),
+                      _worst([v for v in views if v.category == "Placa base"]), "group:Placa base"),
         "left": [], "right": [],
     }
     for g in hw.get("gpus") or []:
