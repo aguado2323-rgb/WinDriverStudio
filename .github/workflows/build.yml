@@ -42,6 +42,11 @@ jobs:
       - name: Tests (Windows real, como administrador)
         run: python -m unittest discover -s tests -v
 
+      - name: Resolución 1920x1080 para las capturas
+        continue-on-error: true
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
       - name: Capturas de la interfaz (datos de demostración)
         continue-on-error: true
         timeout-minutes: 5

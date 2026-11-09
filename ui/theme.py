@@ -136,7 +136,7 @@ def pill(master, label: str, status: str) -> ctk.CTkLabel:
                         fg_color=C[STATUS_SOFT[status]], corner_radius=8, height=24)
 
 
-def section_title(master, title: str, hint: str = "", wrap: int = 760) -> ctk.CTkFrame:
+def section_title(master, title: str, hint: str = "", wrap: int = 560) -> ctk.CTkFrame:
     f = ctk.CTkFrame(master, fg_color="transparent")
     text(f, title, 18, "semibold").pack(anchor="w")
     if hint:

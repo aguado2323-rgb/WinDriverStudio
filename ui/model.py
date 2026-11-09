@@ -5,6 +5,8 @@ Todo lo que ve el usuario sale de aquí en lenguaje sencillo; la interfaz solo l
 from __future__ import annotations
 
 import datetime as dt
+import re
+from urllib.parse import quote_plus
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -242,3 +244,26 @@ def technical_text(v: DeviceView) -> str:
     for u in v.updates:
         lines.append(f"Actualización disponible: {u.get('title')} ({u.get('date')})")
     return "\n".join(lines)
+
+
+_HW = re.compile(r"(?:VEN|VID)_[0-9A-F]{4}&(?:DEV|PID)_[0-9A-F]{4}", re.I)
+SEARCHABLE = {"Fabricante", "Versión del controlador", "Código de Windows", "ID de hardware", "ID de instancia"}
+
+
+def search_query(v: DeviceView, label: str | None = None, value: str = "") -> str:
+    """Búsqueda útil en Google para un dato. Sin dato: el dispositivo y su controlador."""
+    if label in ("ID de hardware", "ID de instancia"):
+        m = _HW.search(value)
+        return f"{m.group(0)} driver" if m else value
+    if label == "Código de Windows":
+        code = value.split(":")[0].strip()
+        return f"{v.name} error código {code} Windows"
+    if label == "Versión del controlador":
+        return f"{v.name} driver {value}"
+    if label == "Fabricante":
+        return f"{value} {v.name} driver"
+    return f"{v.name} driver"
+
+
+def google_url(query: str) -> str:
+    return "https://www.google.com/search?q=" + quote_plus(query)

@@ -72,6 +72,27 @@ def main():
     snap(app, "equipo_oscuro", 0.0)
     app.show("controladores")
     snap(app, "controladores_oscuro", 0.0)
+    app.toggle_theme()
+    # Pantalla grande (si el runner permite 1920x1080): dos columnas.
+    sw = app.winfo_screenwidth()
+    print("Pantalla:", sw, "x", app.winfo_screenheight(), flush=True)
+    if sw >= 1900:
+        app.geometry("1720x1000+0+0")
+    else:
+        app._force_wide = True
+    settle(app, 1.2)
+    app._apply_width()
+    settle(app, 1.0)
+    app.show("equipo")
+    snap(app, "ancho_equipo", 0.0)
+    snap(app, "ancho_equipo_abajo", 1.0)
+    app.show_device(demo_data.WIFI)
+    app.show("controladores")
+    snap(app, "ancho_controladores", 0.0)
+    snap(app, "ancho_controladores_abajo", 0.6)
+    for page in ("graficos", "reparar"):
+        app.show(page)
+        snap(app, f"ancho_{page}", 0.0)
     app.destroy()
 
 

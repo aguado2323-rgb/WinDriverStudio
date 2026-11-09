@@ -87,3 +87,23 @@ class ViewModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Search(unittest.TestCase):
+    def setUp(self):
+        self.views = {v.name: v for v in model.classify(demo_data.devices(), demo_data.updates())}
+
+    def test_hardware_id_query_uses_vendor_and_device(self):
+        v = self.views["MediaTek Wi-Fi 6E MT7922 160MHz PCIe Adapter"]
+        q = model.search_query(v, "ID de hardware", v.raw["hardware_id"])
+        self.assertEqual(q, "VEN_14C3&DEV_0616 driver")
+        self.assertIn("43", model.search_query(v, "Código de Windows", "43: Windows detuvo…"))
+        url = model.google_url(q)
+        self.assertTrue(url.startswith("https://www.google.com/search?q="))
+        self.assertNotIn("&DEV", url)  # el & va codificado
+
+    def test_open_url_only_https(self):
+        from core.process import open_url
+        for bad in ("http://x.com", "file:///C:/Windows", 'https://x.com" & calc'):
+            with self.assertRaises(ValueError):
+                open_url(bad)

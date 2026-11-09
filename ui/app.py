@@ -23,8 +23,8 @@ from config.settings_manager import LOG_DIR, SettingsManager
 from core import (advanced_diagnostics as adv, backup_restore as bkp, explain, gpu_assistant as gpu,
                   performance_profile as perf, repair_toolkit as repair, runtimes_dism as rt,
                   scanner_engine as scan)
-from core.process import (AdminRequiredError, CancelledError, TaskRunner, cancel_all, is_admin, reset_cancel,
-                          system_dir)
+from core.process import (AdminRequiredError, CancelledError, TaskRunner, cancel_all, is_admin, open_url,
+                          reset_cancel, system_dir)
 from ui import model
 from ui.theme import (C, STATUS_COLOR, button, card, checkbox, font, icon, icon_pil, is_dark, pick, pill,
                       section_title, text)
@@ -46,6 +46,44 @@ def _fit(value: str, fnt: tkfont.Font, max_px: float) -> str:
     while value and fnt.measure(value + "…") > max_px:
         value = value[:-1]
     return value.rstrip() + "…"
+
+
+class Selectable(tk.Text):
+    """Texto que se puede seleccionar y copiar (Ctrl+C, Ctrl+A, clic derecho) y que ajusta su
+    altura a las líneas que ocupa. Se usa para todos los datos de la ficha."""
+
+    def __init__(self, master, value: str, size: int = 14, semibold: bool = True, on_search=None, on_copy=None):
+        from ui.theme import FAMILY, FAMILY_SEMI
+
+        scale = ctk.ScalingTracker.get_widget_scaling(master)
+        fnt = tkfont.Font(family=FAMILY_SEMI if semibold else FAMILY, size=-int(size * scale))
+        super().__init__(master, height=1, wrap="char", bd=0, highlightthickness=0, padx=0, pady=0, font=fnt,
+                         relief="flat", cursor="xterm", fg=pick("ink"), bg=pick("tile"), width=10,
+                         selectbackground=pick("accent"), selectforeground=pick("accent_ink"),
+                         inactiveselectbackground=pick("accent_soft"), exportselection=True)
+        self.insert("1.0", value)
+        self.configure(state="disabled")
+        self.bind("<Configure>", lambda _e: self.after_idle(self._fit))
+        self.bind("<Control-a>", self._select_all)
+        self.bind("<Control-A>", self._select_all)
+        self.bind("<Control-c>", lambda _e: self.event_generate("<<Copy>>"))
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="Copiar", command=lambda: (on_copy or (lambda: None))())
+        if on_search:
+            menu.add_command(label="Buscar en Google", command=on_search)
+        self.bind("<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
+
+    def _select_all(self, _e=None):
+        self.tag_add("sel", "1.0", "end-1c")
+        return "break"
+
+    def _fit(self) -> None:
+        try:
+            lines = self.count("1.0", "end-1c", "displaylines")
+            n = lines[0] if isinstance(lines, tuple) else (lines or 1)
+            self.configure(height=max(1, int(n)))
+        except tk.TclError:
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -121,8 +159,14 @@ class WinDriverStudioApp(ctk.CTk):
         ctk.set_appearance_mode(settings.get("appearance_mode", "system"))
         self.title("WinDriverStudio")
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        self.geometry(f"{min(1320, sw - 60)}x{min(880, sh - 90)}")
+        w, h = (min(1720, int(sw * .82)), min(1080, int(sh * .85))) if sw >= 1900 else (min(1320, sw - 60), min(880, sh - 90))
+        self.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
         self.minsize(960, 620)
+        self.wide = False
+        self._force_wide: bool | None = None
+        self.page_cards: dict[str, list[tuple[Any, int]]] = {}
+        self._resize_job = None
+        self.bind("<Configure>", self._on_resize, add="+")
         self.configure(fg_color=C["bg"])
         style_tables()
 
@@ -180,7 +224,9 @@ class WinDriverStudioApp(ctk.CTk):
         mode = "Administrador" if self.admin else "Solo lectura"
         self.mode_label = text(right, mode, 13, color="sub" if self.admin else "amber")
         self.mode_label.pack(side="left", padx=(0, 12))
-        self.theme_btn = button(right, "", self.toggle_theme, width=110, height=34)
+        self.theme_btn = ctk.CTkButton(right, text="", width=38, height=38, corner_radius=10, command=self.toggle_theme,
+                                       fg_color="transparent", hover_color=C["tile"], border_width=1,
+                                       border_color=C["sep"])
         self.theme_btn.pack(side="left")
         self._sync_theme_button()
         ctk.CTkFrame(self, height=1, corner_radius=0, fg_color=C["sep"]).grid(row=0, column=0, sticky="sew")
@@ -224,6 +270,66 @@ class WinDriverStudioApp(ctk.CTk):
         button(self.log_tools, "Abrir carpeta de registros", self._open_logs, kind="link").pack(side="left")
         self.log_visible = False
 
+    # ---- distribución responsiva ------------------------------------------
+    WIDE_PX = 1400   # a partir de este ancho (en píxeles lógicos) se usan dos columnas
+
+    def _logical_width(self) -> float:
+        try:
+            scale = ctk.ScalingTracker.get_window_scaling(self)
+        except Exception:  # noqa: BLE001
+            scale = 1.0
+        return self.winfo_width() / (scale or 1.0)
+
+    def _on_resize(self, event) -> None:
+        if event.widget is not self:
+            return
+        if self._resize_job:
+            self.after_cancel(self._resize_job)
+        self._resize_job = self.after(120, self._apply_width)
+
+    def _apply_width(self) -> None:
+        wide = self._force_wide if self._force_wide is not None else self._logical_width() >= self.WIDE_PX
+        if wide == self.wide:
+            return
+        self.wide = wide
+        for key in self.pages:
+            self._layout_page(key)
+        if "equipo" in self.pages:
+            self._refresh_equipo()
+        if "controladores" in self.pages and self.selected_device:
+            self.show_device(self.selected_device, switch=False)
+
+    def _place(self, page, widget, span: int = 1) -> None:
+        """Registra una tarjeta; _layout_page la coloca en una o dos columnas según el ancho."""
+        self.page_cards.setdefault(str(page), []).append((widget, span))
+
+    def _layout_page(self, key: str) -> None:
+        page = self.pages.get(key)
+        if page is None:
+            return
+        if key == "equipo":
+            self._layout_equipo()
+            return
+        cards = self.page_cards.get(str(page))
+        if not cards:
+            return
+        cols = 2 if self.wide else 1
+        page.grid_columnconfigure(0, weight=1, uniform="p" if cols == 2 else "")
+        page.grid_columnconfigure(1, weight=1 if cols == 2 else 0, uniform="p" if cols == 2 else "")
+        row, col = 1, 0
+        for w, span in cards:
+            w.grid_forget()
+            if cols == 1 or span == 2:
+                if col:
+                    row, col = row + 1, 0
+                w.grid(row=row, column=0, columnspan=2, sticky="new", pady=(0, 14))
+                row += 1
+            else:
+                w.grid(row=row, column=col, sticky="nsew", pady=(0, 14), padx=(0, 7) if col == 0 else (7, 0))
+                col += 1
+                if col == 2:
+                    row, col = row + 1, 0
+
     def toggle_log(self) -> None:
         self.log_visible = not self.log_visible
         if self.log_visible:
@@ -241,6 +347,7 @@ class WinDriverStudioApp(ctk.CTk):
             page.grid_columnconfigure(0, weight=1)
             self.pages[key] = page
             getattr(self, f"_page_{key}")(page)
+            self._layout_page(key)
         for k, page in self.pages.items():
             if k == key:
                 page.grid(row=0, column=0, sticky="nsew", padx=PAD - 12, pady=(18, 8))
@@ -256,7 +363,7 @@ class WinDriverStudioApp(ctk.CTk):
 
     def _page_header(self, page, title: str, hint: str, row: int = 0) -> ctk.CTkFrame:
         head = ctk.CTkFrame(page, fg_color="transparent")
-        head.grid(row=row, column=0, sticky="ew", pady=(4, 18))
+        head.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(4, 18))
         head.grid_columnconfigure(0, weight=1)
         text(head, title, 30, "bold").grid(row=0, column=0, sticky="w")
         text(head, hint, 15, color="sub", wrap=900).grid(row=1, column=0, sticky="w", pady=(4, 0))
@@ -408,13 +515,19 @@ class WinDriverStudioApp(ctk.CTk):
         self.after(60, self._restyle)
 
     def _sync_theme_button(self) -> None:
-        self.theme_btn.configure(text="Tema claro" if is_dark() else "Tema oscuro")
+        """Como en el mockup: luna en tema claro (pasar a oscuro) y sol en tema oscuro."""
+        self.theme_btn.configure(image=icon("sun" if is_dark() else "moon", 20))
+        tip = "Cambiar a tema claro" if is_dark() else "Cambiar a tema oscuro"
+        self.theme_btn.unbind("<Enter>")
+        self.theme_btn.bind("<Enter>", lambda _e: self.status(tip))
 
     def _restyle(self) -> None:
         style_tables()
         if hasattr(self, "canvas"):
             self.canvas.configure(bg=pick("card"))
             self._draw_diagram()
+        if "controladores" in self.pages and self.selected_device:
+            self.show_device(self.selected_device, switch=False)
 
     def _bool(self, key: str) -> tk.BooleanVar:
         var = tk.BooleanVar(value=bool(self.settings.get(key)))
@@ -533,7 +646,7 @@ class WinDriverStudioApp(ctk.CTk):
         head = ctk.CTkFrame(page, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", pady=(4, 18))
         head.grid_columnconfigure(0, weight=1)
-        self.eq_title = text(head, "", 30, "bold", wrap=720)
+        self.eq_title = text(head, "", 30, "bold", wrap=540)
         self.eq_title.grid(row=0, column=0, sticky="w")
         self.eq_sub = text(head, "", 15, color="sub", wrap=820)
         self.eq_sub.grid(row=1, column=0, sticky="w", pady=(4, 0))
@@ -543,20 +656,19 @@ class WinDriverStudioApp(ctk.CTk):
         self.eq_when.pack(side="left", padx=(0, 10))
         button(side, "Comprobar ahora", self.recheck).pack(side="left")
 
+        head.grid_configure(columnspan=2)
         diagram = card(page)
-        diagram.grid(row=1, column=0, sticky="ew")
+        self.eq_diagram = diagram
         self.canvas = tk.Canvas(diagram, height=480, bg=pick("card"), highlightthickness=0, bd=0)
         self.canvas.pack(fill="x", padx=16, pady=16)
         self.canvas.bind("<Configure>", lambda _e: self._schedule_draw())
         self._draw_job = None
         self._canvas_imgs: list[Any] = []
 
-        cols = ctk.CTkFrame(page, fg_color="transparent")
-        cols.grid(row=2, column=0, sticky="ew", pady=(20, 8))
-        cols.grid_columnconfigure(0, weight=3, uniform="c")
-        cols.grid_columnconfigure(1, weight=2, uniform="c")
-        left = ctk.CTkFrame(cols, fg_color="transparent")
-        left.grid(row=0, column=0, sticky="new", padx=(0, 10))
+        page.grid_columnconfigure(0, weight=3, uniform="eq")
+        page.grid_columnconfigure(1, weight=2, uniform="eq")
+        left = ctk.CTkFrame(page, fg_color="transparent")
+        self.eq_findings = left
         left.grid_columnconfigure(0, weight=1)
         section_title(left, "Qué hemos encontrado",
                       "Cada punto explica qué pasa y qué puedes hacer. Pulsa el botón para ver todos los detalles.",
@@ -565,8 +677,8 @@ class WinDriverStudioApp(ctk.CTk):
         self.findings_box.grid(row=1, column=0, sticky="ew")
         self.findings_box.grid_columnconfigure(0, weight=1)
 
-        right = ctk.CTkFrame(cols, fg_color="transparent")
-        right.grid(row=0, column=1, sticky="new", padx=(10, 0))
+        right = ctk.CTkFrame(page, fg_color="transparent")
+        self.eq_updates = right
         right.grid_columnconfigure(0, weight=1)
         section_title(right, "Actualizaciones", "Solo se instala lo que dejes marcado.", wrap=420).grid(
             row=0, column=0, sticky="w", pady=(0, 10))
@@ -584,7 +696,22 @@ class WinDriverStudioApp(ctk.CTk):
         self.install_hint = text(right, "", 12, color="sub", wrap=330)
         self.install_hint.grid(row=4, column=0, sticky="w")
         self.update_vars: dict[str, tuple[tk.BooleanVar, str, str]] = {}
+        self._layout_equipo()
         self._refresh_equipo()
+
+    def _layout_equipo(self) -> None:
+        """Ancho: esquema a la izquierda y actualizaciones a la derecha; hallazgos debajo en dos columnas.
+        Estrecho: esquema arriba y debajo hallazgos | actualizaciones."""
+        for w in (self.eq_diagram, self.eq_findings, self.eq_updates):
+            w.grid_forget()
+        if self.wide:
+            self.eq_diagram.grid(row=1, column=0, sticky="new", padx=(0, 10))
+            self.eq_updates.grid(row=1, column=1, sticky="new", padx=(10, 0))
+            self.eq_findings.grid(row=2, column=0, columnspan=2, sticky="new", pady=(22, 8))
+        else:
+            self.eq_diagram.grid(row=1, column=0, columnspan=2, sticky="new")
+            self.eq_findings.grid(row=2, column=0, sticky="new", padx=(0, 10), pady=(20, 8))
+            self.eq_updates.grid(row=2, column=1, sticky="new", padx=(10, 0), pady=(20, 8))
 
     def _refresh_equipo(self) -> None:
         scanned = self.inventory_done
@@ -613,9 +740,13 @@ class WinDriverStudioApp(ctk.CTk):
             text(c, "Todas las piezas funcionan y sus controladores están al día.", 13, color="sub").pack(
                 anchor="w", padx=18, pady=(0, 16))
             return
+        cols = 2 if self.wide else 1
+        self.findings_box.grid_columnconfigure(0, weight=1, uniform="f")
+        self.findings_box.grid_columnconfigure(1, weight=1 if cols == 2 else 0, uniform="f" if cols == 2 else "")
         for i, f in enumerate(items[:12]):
             c = card(self.findings_box)
-            c.grid(row=i, column=0, sticky="ew", pady=(0, 8))
+            c.grid(row=i // cols, column=i % cols, sticky="nsew", pady=(0, 10),
+                   padx=(0, 0) if cols == 1 else ((0, 6) if i % 2 == 0 else (6, 0)))
             c.grid_columnconfigure(1, weight=1)
             tile = ctk.CTkFrame(c, width=48, height=48, corner_radius=10, fg_color=C["tile"])
             tile.grid(row=0, column=0, rowspan=3, padx=(16, 14), pady=16, sticky="n")
@@ -629,7 +760,7 @@ class WinDriverStudioApp(ctk.CTk):
                                                                                   pady=(0, 10))
         if len(items) > 12:
             text(self.findings_box, f"Y {len(items) - 12} más en «Controladores».", 13, color="sub").grid(
-                row=13, column=0, sticky="w")
+                row=99, column=0, sticky="w")
 
     def _refresh_updates_panel(self) -> None:
         box = self.updates_box
@@ -760,7 +891,7 @@ class WinDriverStudioApp(ctk.CTk):
         col_h = max(board_y + 90, right_top + right_h)
         cpu_y = max(0, col_h / 2 - 110)
         design_h = max(col_h, cpu_y + 236) + 4
-        k = min(1.0, width / 940)
+        k = min(1.15, width / 940)
         ox = max(0, (width - 940 * k) / 2)
         cv.configure(height=int(design_h * k) + 4)
         mode = "dark" if is_dark() else "light"
@@ -779,7 +910,7 @@ class WinDriverStudioApp(ctk.CTk):
             outline = pick("red") if n.status == "error" else (pick("amber") if n.status == "warning" else "")
             self._round_rect(X(x), Y(y), X(x + w), Y(y + h), 14 * k, fill=pick("tile"),
                              outline=outline, width=2 if outline else 0, tags=(tag,))
-            img = ImageTk.PhotoImage(icon_pil(n.icon, mode, max(16, int(icon_px * k * 1.0))))
+            img = ImageTk.PhotoImage(icon_pil(n.icon, mode, max(16, int(icon_px * k))))
             self._canvas_imgs.append(img)
             if big:
                 cv.create_image(X(x + 18), Y(y + 18), image=img, anchor="nw", tags=(tag,))
@@ -897,7 +1028,7 @@ class WinDriverStudioApp(ctk.CTk):
             row += 1
             head = ctk.CTkButton(box, text=f"{name}   ·   {len(items)}", image=icon(ic, 26), compound="left",
                                  anchor="w", fg_color="transparent", hover_color=C["tile"], text_color=C["ink"],
-                                 font=font(15, "semibold"), height=48, corner_radius=12,
+                                 font=font(15, "semibold"), height=44, corner_radius=12,
                                  command=lambda n=name: self._toggle_group(n))
             head.grid(row=0, column=0, sticky="ew", padx=4, pady=4)
             problems = sum(1 for v in items if v.status in ("error", "warning"))
@@ -916,7 +1047,7 @@ class WinDriverStudioApp(ctk.CTk):
                 b = ctk.CTkButton(r, text=v.name if len(v.name) <= 38 else v.name[:37] + "…", anchor="w",
                                   fg_color="transparent", hover_color=C["tile"],
                                   text_color=C["sub"] if v.status == "ignored" else C["ink"], font=font(14),
-                                  height=40, corner_radius=10, command=lambda i=v.id: self.show_device(i))
+                                  height=34, corner_radius=8, command=lambda i=v.id: self.show_device(i))
                 b.grid(row=0, column=0, sticky="ew")
                 ctk.CTkLabel(r, text=model.SHORT_STATUS[v.status], font=font(12, "semibold"),
                              text_color=C[STATUS_COLOR[v.status]] if v.status != "ok" else C["sub"]).grid(
@@ -964,6 +1095,11 @@ class WinDriverStudioApp(ctk.CTk):
         text(top, v.category, 13, color="sub").grid(row=0, column=1, sticky="w")
         text(top, v.name, 22, "bold", wrap=360).grid(row=1, column=1, sticky="w")
         pill(top, v.status_text, v.status).grid(row=2, column=1, sticky="w", pady=(6, 0))
+        ctk.CTkButton(top, text="Buscar este dispositivo en Google", image=icon("google-accent", 16), compound="left",
+                      anchor="w", fg_color="transparent", hover_color=C["tile"], text_color=C["accent"],
+                      font=font(13, "semibold"), height=30, width=10,
+                      command=lambda: self.search_google(model.search_query(v))).grid(row=3, column=1, sticky="w",
+                                                                                        pady=(6, 0))
         r = 1
         # Qué pasa y qué hacer
         if v.problem and v.status != "ignored":
@@ -1016,30 +1152,53 @@ class WinDriverStudioApp(ctk.CTk):
         r += 1
         facts = card(d, "tile", border=False)
         facts.grid(row=r, column=0, sticky="ew", padx=24)
-        facts.grid_columnconfigure(0, weight=1)
         r += 1
         rows = model.device_facts(v)
+        cols = 2 if self.wide else 1
+        facts.grid_columnconfigure(0, weight=1, uniform="fa")
+        facts.grid_columnconfigure(1, weight=1 if cols == 2 else 0, uniform="fa" if cols == 2 else "")
         for i, (k, val, hint) in enumerate(rows):
             cell = ctk.CTkFrame(facts, fg_color="transparent")
-            cell.grid(row=2 * i, column=0, sticky="ew", padx=16, pady=(10, 8))
-            text(cell, k, 12, color="sub").pack(anchor="w")
-            text(cell, val, 14, "semibold", wrap=400).pack(anchor="w", pady=(1, 0))
+            cell.grid(row=i // cols, column=i % cols, sticky="new", padx=16, pady=(12, 8))
+            cell.grid_columnconfigure(0, weight=1)
+            head = ctk.CTkFrame(cell, fg_color="transparent")
+            head.grid(row=0, column=0, sticky="ew")
+            text(head, k, 12, color="sub").pack(side="left")
+            searchable = k in model.SEARCHABLE and val not in ("—", "Desconocido", "Sin controlador")
+            on_search = (lambda q=model.search_query(v, k, val): self.search_google(q)) if searchable else None
+            on_copy = lambda value=val, label=k: self._copy(value, f"{label} copiado.")
+            if searchable:
+                ctk.CTkButton(head, text="", image=icon("google-accent", 15), width=26, height=24, corner_radius=6,
+                              fg_color="transparent", hover_color=C["sep"], command=on_search).pack(side="right")
+            ctk.CTkButton(head, text="", image=icon("copy-accent", 15), width=26, height=24, corner_radius=6,
+                          fg_color="transparent", hover_color=C["sep"], command=on_copy).pack(side="right")
+            Selectable(cell, val, 14, True, on_search=on_search, on_copy=on_copy).grid(row=1, column=0, sticky="ew",
+                                                                                     pady=(2, 0))
             if hint:
-                text(cell, hint, 12, color="sub", wrap=400).pack(anchor="w", pady=(2, 0))
-            if i < len(rows) - 1:
-                ctk.CTkFrame(facts, height=1, fg_color=C["sep"]).grid(row=2 * i + 1, column=0, sticky="ew", padx=16)
+                text(cell, hint, 12, color="sub", wrap=380).grid(row=2, column=0, sticky="w", pady=(3, 0))
+        text(facts, "Puedes seleccionar cualquier dato y copiarlo, o pulsar la lupa para buscarlo en Google.",
+             12, color="sub", wrap=520).grid(row=99, column=0, columnspan=2, sticky="w", padx=16, pady=(4, 14))
         acts = ctk.CTkFrame(d, fg_color="transparent")
         acts.grid(row=r, column=0, sticky="w", padx=20, pady=(12, 4))
         button(acts, "Copiar datos para pedir ayuda", lambda: self._copy(model.technical_text(v))).pack(side="left", padx=4)
+        button(acts, "Buscar en Google", lambda: self.search_google(model.search_query(v)),
+               image=icon("google", 16), compound="left").pack(side="left", padx=4)
         button(acts, "Volver a revisarla" if v.status == "ignored" else "No revisar esta pieza",
                lambda: self.toggle_ignore(v)).pack(side="left", padx=4)
         button(d, "Abrir en el Administrador de dispositivos de Windows", self._open_devmgmt, kind="link").grid(
             row=r + 1, column=0, sticky="w", padx=20, pady=(0, 18))
 
-    def _copy(self, value: str) -> None:
+    def _copy(self, value: str, message: str = "Copiado. Puedes pegarlo en un correo o en un foro para pedir ayuda.") -> None:
         self.clipboard_clear()
         self.clipboard_append(value)
-        self.status("Copiado. Puedes pegarlo en un correo o en un foro para pedir ayuda.")
+        self.status(message)
+
+    def search_google(self, query: str) -> None:
+        try:
+            open_url(model.google_url(query))
+            self.status(f"Buscando en Google: {query}")
+        except (OSError, ValueError) as exc:
+            self.status(f"No se pudo abrir el navegador: {exc}")
 
     def _open_devmgmt(self) -> None:
         os.startfile(str(system_dir() / "devmgmt.msc"))  # noqa: S606 - herramienta de Windows por ruta absoluta
@@ -1098,7 +1257,7 @@ class WinDriverStudioApp(ctk.CTk):
         self._page_header(page, "Gráficos", "La tarjeta gráfica es la pieza que dibuja la imagen. Su controlador "
                                             "influye mucho en juegos y vídeo, por eso tiene su propia sección.")
         c = card(page)
-        c.grid(row=1, column=0, sticky="ew")
+        self._place(page, c)
         c.grid_columnconfigure(0, weight=1)
         self.gpu_box = ctk.CTkFrame(c, fg_color="transparent")
         self.gpu_box.grid(row=0, column=0, sticky="ew", padx=20, pady=16)
@@ -1111,7 +1270,7 @@ class WinDriverStudioApp(ctk.CTk):
             self.run(gpu.detect_gpus, on_done=self._gpus_done, key="gpus")
 
         c2 = card(page)
-        c2.grid(row=2, column=0, sticky="ew", pady=14)
+        self._place(page, c2)
         inner = ctk.CTkFrame(c2, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Actualizar el controlador gráfico",
@@ -1128,15 +1287,15 @@ class WinDriverStudioApp(ctk.CTk):
         self.gpu_profile.set("Crear contenido" if self.settings.get("gpu_profile") == "studio" else "Jugar")
         self.gpu_profile.pack(side="left")
         text(inner, "«Jugar» elige los controladores Game Ready, pensados para juegos nuevos. «Crear contenido» elige "
-                    "los Studio, más estables para edición de vídeo y diseño.", 12, color="sub", wrap=760).pack(anchor="w")
+                    "los Studio, más estables para edición de vídeo y diseño.", 12, color="sub", wrap=560).pack(anchor="w")
         self.var_clean = self._bool("gpu_clean_install")
         checkbox(inner, "Instalación limpia", self.var_clean).pack(anchor="w", pady=(14, 0))
         text(inner, "Borra los ajustes del controlador anterior. Útil si tienes fallos raros; perderás ajustes como "
-                    "perfiles de color.", 12, color="sub", wrap=720).pack(anchor="w", padx=(32, 0))
+                    "perfiles de color.", 12, color="sub", wrap=540).pack(anchor="w", padx=(32, 0))
         self.var_shader = self._bool("gpu_clear_shader_cache")
         checkbox(inner, "Vaciar la caché de sombreadores al terminar", self.var_shader).pack(anchor="w", pady=(10, 0))
         text(inner, "Los juegos guardan ahí datos ya preparados. Tras cambiar de controlador conviene borrarlos; "
-                    "los juegos los vuelven a crear solos.", 12, color="sub", wrap=720).pack(anchor="w", padx=(32, 0))
+                    "los juegos los vuelven a crear solos.", 12, color="sub", wrap=540).pack(anchor="w", padx=(32, 0))
         acts = ctk.CTkFrame(inner, fg_color="transparent")
         acts.pack(anchor="w", pady=(16, 0))
         button(acts, "Actualizar automáticamente", self.gpu_winget, kind="primary").pack(side="left")
@@ -1144,7 +1303,7 @@ class WinDriverStudioApp(ctk.CTk):
         button(acts, "Ya lo descargué: elegir instalador…", self.gpu_local_installer).pack(side="left")
 
         c3 = card(page)
-        c3.grid(row=3, column=0, sticky="ew")
+        self._place(page, c3)
         inner = ctk.CTkFrame(c3, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Caché de sombreadores",
@@ -1156,7 +1315,7 @@ class WinDriverStudioApp(ctk.CTk):
         button(acts, "Vaciar ahora", self.clear_shaders).pack(side="left", padx=8)
 
         c4 = card(page)
-        c4.grid(row=4, column=0, sticky="ew", pady=14)
+        self._place(page, c4)
         inner = ctk.CTkFrame(c4, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Si la gráfica da problemas graves",
@@ -1175,6 +1334,11 @@ class WinDriverStudioApp(ctk.CTk):
                                          ("Version", "Versión", 120), ("Date", "Fecha", 90)], height=4)
         self.store_table.pack(fill="x")
         button(inner, "Borrar las seleccionadas", self.remove_store, kind="danger").pack(anchor="w", pady=(8, 0))
+        self._reorder_graficos(page)
+
+    def _reorder_graficos(self, page) -> None:
+        cards = self.page_cards[str(page)]
+        self.page_cards[str(page)] = [cards[0], cards[2], cards[1], cards[3]]
 
     def _gpus_done(self, gpus) -> None:
         self.gpus = gpus
@@ -1277,7 +1441,7 @@ class WinDriverStudioApp(ctk.CTk):
     def _page_sistema(self, page) -> None:
         self._page_header(page, "Sistema", "Paquetes que necesitan los programas y reparación de Windows.")
         c = card(page)
-        c.grid(row=1, column=0, sticky="ew")
+        self._place(page, c)
         inner = ctk.CTkFrame(c, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Paquetes para juegos y programas", explain.GLOSSARY["runtime"]).pack(anchor="w")
@@ -1290,7 +1454,7 @@ class WinDriverStudioApp(ctk.CTk):
         self._runtimes_done(self.runtimes)
 
         c2 = card(page)
-        c2.grid(row=2, column=0, sticky="ew", pady=14)
+        self._place(page, c2)
         inner = ctk.CTkFrame(c2, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Reparar archivos de Windows",
@@ -1304,7 +1468,7 @@ class WinDriverStudioApp(ctk.CTk):
                                           "ordenador. Los detalles están en «Ver detalles técnicos».")),
                kind="primary").pack(side="left")
         text(inner, "Primero repara la «imagen» de Windows (DISM) y después comprueba cada archivo del sistema (SFC).",
-             12, color="sub", wrap=760).pack(anchor="w", pady=(8, 0))
+             12, color="sub", wrap=560).pack(anchor="w", pady=(8, 0))
 
     def _runtimes_done(self, rows) -> None:
         self.runtimes = rows
@@ -1339,7 +1503,7 @@ class WinDriverStudioApp(ctk.CTk):
     def _page_copias(self, page) -> None:
         self._page_header(page, "Copias de seguridad", "Para poder volver atrás si algo sale mal.")
         c = card(page)
-        c.grid(row=1, column=0, sticky="ew")
+        self._place(page, c)
         inner = ctk.CTkFrame(c, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Punto de restauración", explain.GLOSSARY["punto_restauracion"]).pack(anchor="w")
@@ -1347,16 +1511,16 @@ class WinDriverStudioApp(ctk.CTk):
                  self._bool("create_restore_point")).pack(anchor="w", pady=(12, 0))
         button(inner, "Crear uno ahora", self.restore_point_now).pack(anchor="w", pady=(12, 0))
         text(inner, "Para volver a uno: busca «Crear un punto de restauración» en el menú Inicio > Restaurar sistema.",
-             12, color="sub", wrap=760).pack(anchor="w", pady=(8, 0))
+             12, color="sub", wrap=560).pack(anchor="w", pady=(8, 0))
 
         c2 = card(page)
-        c2.grid(row=2, column=0, sticky="ew", pady=14)
+        self._place(page, c2)
         inner = ctk.CTkFrame(c2, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Copia de tus controladores",
                       "Guarda en un archivo .zip todos los controladores que no vienen con Windows (gráfica, red, "
                       "sonido…). Muy útil si vas a reinstalar Windows.").pack(anchor="w")
-        self.backup_dir_label = text(inner, f"Se guarda en: {self.settings.get('backup_dir')}", 12, color="sub", wrap=760)
+        self.backup_dir_label = text(inner, f"Se guarda en: {self.settings.get('backup_dir')}", 12, color="sub", wrap=560)
         self.backup_dir_label.pack(anchor="w", pady=(10, 0))
         acts = ctk.CTkFrame(inner, fg_color="transparent")
         acts.pack(anchor="w", pady=(12, 0))
@@ -1412,15 +1576,15 @@ class WinDriverStudioApp(ctk.CTk):
         ]
         for i, (ic, title, desc, label, cmd) in enumerate(quick):
             c = card(page)
-            c.grid(row=1 + i, column=0, sticky="ew", pady=(0, 10))
+            self._place(page, c)
             c.grid_columnconfigure(1, weight=1)
             ctk.CTkLabel(c, text="", image=icon(ic, 40)).grid(row=0, column=0, rowspan=2, padx=(20, 16), pady=16)
             text(c, title, 16, "semibold").grid(row=0, column=1, sticky="sw", pady=(16, 0))
-            text(c, desc, 13, color="sub", wrap=640).grid(row=1, column=1, sticky="nw", pady=(0, 16))
+            text(c, desc, 13, color="sub", wrap=500).grid(row=1, column=1, sticky="nw", pady=(0, 16))
             button(c, label, cmd).grid(row=0, column=2, rowspan=2, padx=20)
 
         c = card(page)
-        c.grid(row=6, column=0, sticky="ew", pady=(8, 0))
+        self._place(page, c, span=2)
         inner = ctk.CTkFrame(c, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Aparatos que ya no están conectados",
@@ -1460,7 +1624,7 @@ class WinDriverStudioApp(ctk.CTk):
     def _page_rendimiento(self, page) -> None:
         self._page_header(page, "Rendimiento", "Libera un poco de potencia mientras juegas. Todo se puede deshacer.")
         c = card(page)
-        c.grid(row=1, column=0, sticky="ew")
+        self._place(page, c)
         inner = ctk.CTkFrame(c, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Modo juego",
@@ -1485,7 +1649,7 @@ class WinDriverStudioApp(ctk.CTk):
         button(acts, "Terminar y restaurar", self.restore_services).pack(side="left", padx=8)
 
         c2 = card(page)
-        c2.grid(row=2, column=0, sticky="ew", pady=14)
+        self._place(page, c2)
         inner = ctk.CTkFrame(c2, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Memoria").pack(anchor="w")
@@ -1498,10 +1662,10 @@ class WinDriverStudioApp(ctk.CTk):
             perf.trim_user_working_sets, on_done=lambda r: self.status(
                 f"Memoria liberada en {r['trimmed']} programas."))).pack(anchor="w", pady=(12, 0))
         text(inner, "Pide a tus programas abiertos que devuelvan memoria que no usan. El efecto es temporal y "
-                    "pueden ir algo más lentos al principio.", 12, color="sub", wrap=760).pack(anchor="w", pady=(6, 0))
+                    "pueden ir algo más lentos al principio.", 12, color="sub", wrap=560).pack(anchor="w", pady=(6, 0))
 
         c3 = card(page)
-        c3.grid(row=3, column=0, sticky="ew")
+        self._place(page, c3)
         inner = ctk.CTkFrame(c3, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         checkbox(inner, "No mostrar avisos de la app mientras juegas o presentas en pantalla completa",
@@ -1527,11 +1691,11 @@ class WinDriverStudioApp(ctk.CTk):
         self._page_header(page, "Avanzado", "Opciones para usuarios con experiencia. Si no sabes qué hacen, no las "
                                             "necesitas.")
         warn = card(page, "amber_soft", border=False)
-        warn.grid(row=1, column=0, sticky="ew", pady=(0, 14))
+        self._place(page, warn, span=2)
         text(warn, "Cambiar estos ajustes puede hacer que una pieza deje de funcionar. Antes de cada cambio se guarda "
                    "una copia para poder deshacerlo.", 14, wrap=900).pack(anchor="w", padx=18, pady=14)
         c = card(page)
-        c.grid(row=2, column=0, sticky="ew")
+        self._place(page, c, span=2)
         inner = ctk.CTkFrame(c, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Interrupciones MSI", explain.GLOSSARY["msi"]).pack(anchor="w")
@@ -1555,7 +1719,7 @@ class WinDriverStudioApp(ctk.CTk):
         button(acts, "Guardar copia", self.export_msi, kind="link").pack(side="left")
 
         c2 = card(page)
-        c2.grid(row=3, column=0, sticky="ew", pady=14)
+        self._place(page, c2, span=2)
         inner = ctk.CTkFrame(c2, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Firmas de los controladores",
@@ -1597,7 +1761,7 @@ class WinDriverStudioApp(ctk.CTk):
     def _page_ajustes(self, page) -> None:
         self._page_header(page, "Ajustes", "Se guardan junto a la aplicación.")
         c = card(page)
-        c.grid(row=1, column=0, sticky="ew")
+        self._place(page, c)
         inner = ctk.CTkFrame(c, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         checkbox(inner, "Revisar el equipo y buscar actualizaciones al abrir la app", self._bool("auto_check_updates")
@@ -1608,7 +1772,7 @@ class WinDriverStudioApp(ctk.CTk):
         button(inner, "Abrir carpeta de registros", self._open_logs, kind="link").pack(anchor="w")
 
         c2 = card(page)
-        c2.grid(row=2, column=0, sticky="ew", pady=14)
+        self._place(page, c2)
         inner = ctk.CTkFrame(c2, fg_color="transparent")
         inner.pack(fill="x", padx=22, pady=18)
         section_title(inner, "Aplicaciones oficiales de gráficos",
@@ -1636,7 +1800,7 @@ class WinDriverStudioApp(ctk.CTk):
 
         if not getattr(__import__("sys"), "frozen", False):
             c3 = card(page)
-            c3.grid(row=3, column=0, sticky="ew")
+            self._place(page, c3)
             inner = ctk.CTkFrame(c3, fg_color="transparent")
             inner.pack(fill="x", padx=22, pady=18)
             section_title(inner, "Generar el ejecutable (desarrollo)", "Empaqueta la app con PyInstaller en dist/.").pack(anchor="w")
