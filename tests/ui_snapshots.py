@@ -51,7 +51,7 @@ def main():
     settings = SettingsManager()
     settings.set("appearance_mode", "light")
     app = WinDriverStudioApp(settings, demo=True)
-    app.geometry("1320x880+0+0")
+    app.geometry("1024x720+0+0")
     app.attributes("-topmost", True)
     settle(app, 1.0)
     app.load_snapshot(demo_data.hardware(), demo_data.devices(), demo_data.updates(), demo_data.runtimes())
@@ -60,6 +60,7 @@ def main():
     snap(app, "equipo_claro_abajo", 0.62)
     app.go(f"device:{demo_data.WIFI}")
     snap(app, "controladores_wifi", 0.0)
+    snap(app, "controladores_wifi_abajo", 0.5)
     app.show_device(demo_data.GPU)
     snap(app, "controladores_gpu", 0.0)
     for page in ("graficos", "sistema", "reparar"):

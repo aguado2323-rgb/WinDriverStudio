@@ -6,6 +6,7 @@ lo necesite o para buscar ayuda.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 GLOSSARY = {
@@ -241,3 +242,24 @@ def age_hint(iso: str, today_year: int) -> str:
     if today_year - year >= 4:
         return "Es un controlador antiguo. Si la pieza funciona bien, no hace falta cambiarlo."
     return ""
+
+
+_BOARD_MAKERS = {"asustek": "ASUS", "micro-star": "MSI", "gigabyte": "Gigabyte", "asrock": "ASRock",
+                 "hewlett": "HP", "dell": "Dell", "lenovo": "Lenovo"}
+
+
+def clean_name(name: str) -> str:
+    """Quita adornos como (TM), (R) o «6-Core Processor» para que el nombre se lea mejor."""
+    import re
+
+    out = re.sub(r"\((?:TM|R|tm|r)\)|[®™]", "", name or "")
+    out = re.sub(r"\s+\d+-Core Processor$|\s+Processor$|\s+CPU$", "", out.strip())
+    return re.sub(r"\s{2,}", " ", out).strip() or (name or "")
+
+
+def clean_maker(maker: str) -> str:
+    low = (maker or "").lower()
+    for key, short in _BOARD_MAKERS.items():
+        if key in low:
+            return short
+    return re.sub(r"\s+(INC\.?|CO\.?,? LTD\.?|CORPORATION|CORP\.?)$", "", (maker or "").strip(), flags=re.I) if maker else ""

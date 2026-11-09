@@ -12,6 +12,7 @@ import datetime as dt
 import os
 import queue
 import tkinter as tk
+import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Callable
@@ -36,6 +37,15 @@ PAD = 28
 TABS = [("equipo", "Equipo"), ("controladores", "Controladores"), ("graficos", "Gráficos"),
         ("sistema", "Sistema"), ("copias", "Copias"), ("reparar", "Reparar"),
         ("rendimiento", "Rendimiento"), ("avanzado", "Avanzado"), ("ajustes", "Ajustes")]
+
+
+def _fit(value: str, fnt: tkfont.Font, max_px: float) -> str:
+    """Recorta con «…» para que el texto quepa en ``max_px`` píxeles."""
+    if fnt.measure(value) <= max_px:
+        return value
+    while value and fnt.measure(value + "…") > max_px:
+        value = value[:-1]
+    return value.rstrip() + "…"
 
 
 # ---------------------------------------------------------------------------
@@ -110,8 +120,9 @@ class WinDriverStudioApp(ctk.CTk):
 
         ctk.set_appearance_mode(settings.get("appearance_mode", "system"))
         self.title("WinDriverStudio")
-        self.geometry("1320x880")
-        self.minsize(1080, 700)
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        self.geometry(f"{min(1320, sw - 60)}x{min(880, sh - 90)}")
+        self.minsize(960, 620)
         self.configure(fg_color=C["bg"])
         style_tables()
 
@@ -159,8 +170,8 @@ class WinDriverStudioApp(ctk.CTk):
             b = ctk.CTkButton(col, text=label, command=lambda k=key: self.show(k), fg_color="transparent",
                               hover_color=C["tile"], text_color=C["sub"], font=font(14, "semibold"), height=56,
                               width=10, corner_radius=0)
-            b.pack(padx=6)
-            line = ctk.CTkFrame(col, height=2, corner_radius=0, fg_color="transparent")
+            b.pack(padx=2)
+            line = ctk.CTkFrame(col, width=1, height=2, corner_radius=0, fg_color="transparent")
             line.pack(fill="x", padx=10)
             self.tabs[key] = (b, line)
 
@@ -507,12 +518,12 @@ class WinDriverStudioApp(ctk.CTk):
         head = ctk.CTkFrame(page, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", pady=(4, 18))
         head.grid_columnconfigure(0, weight=1)
-        self.eq_title = text(head, "", 30, "bold")
+        self.eq_title = text(head, "", 30, "bold", wrap=720)
         self.eq_title.grid(row=0, column=0, sticky="w")
         self.eq_sub = text(head, "", 15, color="sub", wrap=820)
         self.eq_sub.grid(row=1, column=0, sticky="w", pady=(4, 0))
         side = ctk.CTkFrame(head, fg_color="transparent")
-        side.grid(row=0, column=1, rowspan=2, sticky="e")
+        side.grid(row=0, column=1, rowspan=2, sticky="ne", pady=(6, 0))
         self.eq_when = text(side, "", 13, color="sub")
         self.eq_when.pack(side="left", padx=(0, 10))
         button(side, "Comprobar ahora", self.recheck).pack(side="left")
@@ -551,11 +562,11 @@ class WinDriverStudioApp(ctk.CTk):
         rp.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         self.var_rp = self._bool("create_restore_point")
         checkbox(rp, "Crear un punto de restauración antes", self.var_rp).pack(anchor="w", padx=16, pady=(14, 2))
-        text(rp, explain.GLOSSARY["punto_restauracion"], 12, color="sub", wrap=380).pack(anchor="w", padx=(48, 16),
+        text(rp, explain.GLOSSARY["punto_restauracion"], 12, color="sub", wrap=300).pack(anchor="w", padx=(48, 16),
                                                                                        pady=(0, 14))
         self.install_btn = button(right, "Instalar", self.install_selected, kind="primary", height=46)
         self.install_btn.grid(row=3, column=0, sticky="ew", pady=(12, 4))
-        self.install_hint = text(right, "", 12, color="sub", wrap=400)
+        self.install_hint = text(right, "", 12, color="sub", wrap=330)
         self.install_hint.grid(row=4, column=0, sticky="w")
         self.update_vars: dict[str, tuple[tk.BooleanVar, str, str]] = {}
         self._refresh_equipo()
@@ -597,8 +608,8 @@ class WinDriverStudioApp(ctk.CTk):
             ctk.CTkLabel(tile, text="", image=icon(f.icon, 32)).place(relx=.5, rely=.5, anchor="center")
             label = {"error": "No funciona", "warning": "Atención", "update": "Actualización", "info": "Aviso"}[f.severity]
             pill(c, label, f.severity).grid(row=0, column=1, sticky="w", pady=(16, 4))
-            text(c, f.title, 15, "semibold", wrap=560).grid(row=1, column=1, sticky="w", padx=(0, 16))
-            text(c, f.text, 13, color="sub", wrap=560).grid(row=2, column=1, sticky="w", padx=(0, 16), pady=(2, 4))
+            text(c, f.title, 15, "semibold", wrap=480).grid(row=1, column=1, sticky="w", padx=(0, 16))
+            text(c, f.text, 13, color="sub", wrap=480).grid(row=2, column=1, sticky="w", padx=(0, 16), pady=(2, 4))
             button(c, f.action, lambda t=f.target: self.go(t), kind="link").grid(row=3, column=1, sticky="w",
                                                                                   pady=(0, 10))
         if len(items) > 12:
@@ -648,8 +659,8 @@ class WinDriverStudioApp(ctk.CTk):
             var = tk.BooleanVar(value=previous.get(key, True))
             var.trace_add("write", lambda *_: self._update_install_label())
             self.update_vars[key] = (var, title, key)
-            text(r, title, 14, "semibold", wrap=260).grid(row=0, column=1, sticky="w")
-            text(r, detail, 12, color="sub", wrap=260).grid(row=1, column=1, sticky="w")
+            text(r, title, 14, "semibold", wrap=220).grid(row=0, column=1, sticky="w")
+            text(r, detail, 12, color="sub", wrap=220).grid(row=1, column=1, sticky="w")
             ctk.CTkCheckBox(r, text="", variable=var, width=24, fg_color=C["accent"], hover_color=C["accent_hover"],
                             border_color=C["sub"], checkmark_color=C["accent_ink"], corner_radius=6,
                             checkbox_width=22, checkbox_height=22).grid(row=0, column=2, rowspan=2, padx=(8, 0))
@@ -761,12 +772,14 @@ class WinDriverStudioApp(ctk.CTk):
             else:
                 cv.create_image(X(x + 14), Y(y + h / 2), image=img, anchor="w", tags=(tag,))
                 tx, ty = x + 14 + icon_px + 12, y + h / 2 - 19
-            title = n.title if len(n.title) <= 30 else n.title[:29] + "…"
-            cv.create_text(X(tx), Y(ty), text=title, anchor="nw", fill=pick("ink"),
-                           font=(FAMILY_SEMI, -max(10, int((17 if big else 14) * k))), tags=(tag,))
+            room = (x + w - 12 - tx) * k
+            f1 = tkfont.Font(family=FAMILY_SEMI, size=-max(10, int((17 if big else 14) * k)))
+            f2 = tkfont.Font(family=FAMILY_SEMI if n.status != "ok" else FAMILY, size=-max(9, int(13 * k)))
+            cv.create_text(X(tx), Y(ty), text=_fit(n.title, f1, room), anchor="nw", fill=pick("ink"), font=f1,
+                           tags=(tag,))
             color = pick(STATUS_COLOR.get(n.status, "sub")) if n.status != "ok" else pick("sub")
-            cv.create_text(X(tx), Y(ty + (24 if big else 21)), text=n.subtitle, anchor="nw", fill=color,
-                           font=(FAMILY_SEMI if n.status != "ok" else FAMILY, -max(9, int(13 * k))), tags=(tag,))
+            cv.create_text(X(tx), Y(ty + (24 if big else 21)), text=_fit(n.subtitle, f2, room), anchor="nw",
+                           fill=color, font=f2, tags=(tag,))
             if n.target:
                 cv.tag_bind(tag, "<Button-1>", lambda _e, t=n.target: self.go(t))
                 cv.tag_bind(tag, "<Enter>", lambda _e: cv.configure(cursor="hand2"))
@@ -805,8 +818,8 @@ class WinDriverStudioApp(ctk.CTk):
         bar.grid(row=1, column=0, sticky="ew", pady=(0, 12))
         self.filter = ctk.CTkSegmentedButton(
             bar, values=["Todo", "Con problemas", "Con actualización", "Excluidos"], command=lambda _v: self._render_device_list(),
-            font=font(13, "semibold"), selected_color=C["ink"], selected_hover_color=C["ink"],
-            unselected_color=C["card"], unselected_hover_color=C["tile"], text_color=C["sub"],
+            font=font(13, "semibold"), selected_color=C["accent_soft"], selected_hover_color=C["accent_soft"],
+            unselected_color=C["card"], unselected_hover_color=C["tile"], text_color=C["ink"],
             text_color_disabled=C["sub"], fg_color=C["card"], height=36)
         self.filter.set("Todo")
         self.filter.pack(side="left")
@@ -885,11 +898,12 @@ class WinDriverStudioApp(ctk.CTk):
                 r = ctk.CTkFrame(box, fg_color=C["accent_soft"] if selected else "transparent", corner_radius=10)
                 r.grid(row=j + 1, column=0, columnspan=2, sticky="ew", padx=6, pady=(0, 4 if j == len(items) - 1 else 0))
                 r.grid_columnconfigure(0, weight=1)
-                b = ctk.CTkButton(r, text=v.name, anchor="w", fg_color="transparent", hover_color=C["tile"],
+                b = ctk.CTkButton(r, text=v.name if len(v.name) <= 38 else v.name[:37] + "…", anchor="w",
+                                  fg_color="transparent", hover_color=C["tile"],
                                   text_color=C["sub"] if v.status == "ignored" else C["ink"], font=font(14),
                                   height=40, corner_radius=10, command=lambda i=v.id: self.show_device(i))
                 b.grid(row=0, column=0, sticky="ew")
-                ctk.CTkLabel(r, text=v.status_text if v.status != "ok" else "Funciona bien", font=font(12, "semibold"),
+                ctk.CTkLabel(r, text=model.SHORT_STATUS[v.status], font=font(12, "semibold"),
                              text_color=C[STATUS_COLOR[v.status]] if v.status != "ok" else C["sub"]).grid(
                     row=0, column=1, padx=(8, 12))
             if len(items) > 150:
@@ -909,7 +923,7 @@ class WinDriverStudioApp(ctk.CTk):
         text(self.detail, "Elige una pieza de la lista", 18, "semibold").grid(row=0, column=0, sticky="w", padx=24,
                                                                               pady=(24, 4))
         text(self.detail, "Verás si funciona bien, qué le pasa si tiene un problema, cómo arreglarlo y todos "
-                          "sus datos técnicos.", 14, color="sub", wrap=520).grid(row=1, column=0, sticky="w", padx=24,
+                          "sus datos técnicos.", 14, color="sub", wrap=430).grid(row=1, column=0, sticky="w", padx=24,
                                                                                  pady=(0, 24))
 
     def show_device(self, device_id: str, switch: bool = True) -> None:
@@ -933,7 +947,7 @@ class WinDriverStudioApp(ctk.CTk):
         tile.grid_propagate(False)
         ctk.CTkLabel(tile, text="", image=icon(v.icon, 64)).place(relx=.5, rely=.5, anchor="center")
         text(top, v.category, 13, color="sub").grid(row=0, column=1, sticky="w")
-        text(top, v.name, 22, "bold", wrap=440).grid(row=1, column=1, sticky="w")
+        text(top, v.name, 22, "bold", wrap=360).grid(row=1, column=1, sticky="w")
         pill(top, v.status_text, v.status).grid(row=2, column=1, sticky="w", pady=(6, 0))
         r = 1
         # Qué pasa y qué hacer
@@ -943,11 +957,11 @@ class WinDriverStudioApp(ctk.CTk):
             box.grid(row=r, column=0, sticky="ew", padx=24, pady=(4, 12))
             r += 1
             text(box, "Qué pasa", 13, "semibold", color=STATUS_COLOR[v.status]).pack(anchor="w", padx=18, pady=(16, 2))
-            text(box, v.problem.meaning, 14, wrap=520).pack(anchor="w", padx=18)
+            text(box, v.problem.meaning, 14, wrap=430).pack(anchor="w", padx=18)
             text(box, "Qué puedes hacer", 13, "semibold", color=STATUS_COLOR[v.status]).pack(anchor="w", padx=18,
                                                                                               pady=(14, 4))
             for i, step in enumerate(v.problem.steps, 1):
-                text(box, f"{i}.  {step}", 14, wrap=510).pack(anchor="w", padx=18, pady=1)
+                text(box, f"{i}.  {step}", 14, wrap=420).pack(anchor="w", padx=18, pady=1)
             acts = ctk.CTkFrame(box, fg_color="transparent")
             acts.pack(anchor="w", padx=14, pady=(12, 16))
             labels = {"restart": ("Reiniciar dispositivo", lambda: self.device_restart(v)),
@@ -962,12 +976,12 @@ class WinDriverStudioApp(ctk.CTk):
             box.grid(row=r, column=0, sticky="ew", padx=24, pady=(4, 12))
             r += 1
             text(box, "Hay una versión nueva", 13, "semibold", color="accent").pack(anchor="w", padx=18, pady=(16, 2))
-            text(box, explain.STATUS["update"][1], 14, wrap=520).pack(anchor="w", padx=18)
+            text(box, explain.STATUS["update"][1], 14, wrap=430).pack(anchor="w", padx=18)
             for u in v.updates:
-                text(box, u.get("title", ""), 14, "semibold", wrap=520).pack(anchor="w", padx=18, pady=(10, 0))
+                text(box, u.get("title", ""), 14, "semibold", wrap=430).pack(anchor="w", padx=18, pady=(10, 0))
                 text(box, f"Publicada el {explain.plain_date(u.get('date', ''))} por {u.get('provider') or 'el fabricante'}. "
                           f"Descarga de {u.get('size_mb', '?')} MB. Aprobada por Microsoft.", 13, color="sub",
-                     wrap=520).pack(anchor="w", padx=18)
+                     wrap=430).pack(anchor="w", padx=18)
             button(box, "Instalar esta actualización", lambda: self.device_install_update(v), kind="primary").pack(
                 anchor="w", padx=18, pady=(12, 16))
         if v.status == "ok":
@@ -975,13 +989,13 @@ class WinDriverStudioApp(ctk.CTk):
             box.grid(row=r, column=0, sticky="ew", padx=24, pady=(4, 12))
             r += 1
             text(box, "Funciona bien", 13, "semibold", color="green").pack(anchor="w", padx=18, pady=(16, 2))
-            text(box, explain.STATUS["ok"][1] + " No hace falta tocar nada.", 14, wrap=520).pack(anchor="w", padx=18,
+            text(box, explain.STATUS["ok"][1] + " No hace falta tocar nada.", 14, wrap=430).pack(anchor="w", padx=18,
                                                                                               pady=(0, 16))
         if v.status == "ignored":
             box = card(d, "tile", border=False)
             box.grid(row=r, column=0, sticky="ew", padx=24, pady=(4, 12))
             r += 1
-            text(box, explain.STATUS["ignored"][1], 14, wrap=520).pack(anchor="w", padx=18, pady=16)
+            text(box, explain.STATUS["ignored"][1], 14, wrap=430).pack(anchor="w", padx=18, pady=16)
         # Datos técnicos
         text(d, "Datos de la pieza", 16, "semibold").grid(row=r, column=0, sticky="w", padx=24, pady=(8, 6))
         r += 1
@@ -991,9 +1005,9 @@ class WinDriverStudioApp(ctk.CTk):
         r += 1
         for i, (k, val, hint) in enumerate(model.device_facts(v)):
             text(facts, k, 13, color="sub").grid(row=2 * i, column=0, sticky="nw", padx=(16, 12), pady=(10, 0))
-            text(facts, val, 13, "semibold", wrap=330).grid(row=2 * i, column=1, sticky="w", padx=(0, 16), pady=(10, 0))
+            text(facts, val, 13, "semibold", wrap=280).grid(row=2 * i, column=1, sticky="w", padx=(0, 16), pady=(10, 0))
             if hint:
-                text(facts, hint, 12, color="sub", wrap=330).grid(row=2 * i + 1, column=1, sticky="w", padx=(0, 16))
+                text(facts, hint, 12, color="sub", wrap=280).grid(row=2 * i + 1, column=1, sticky="w", padx=(0, 16))
         ctk.CTkFrame(facts, height=10, fg_color="transparent").grid(row=99, column=0)
         acts = ctk.CTkFrame(d, fg_color="transparent")
         acts.grid(row=r, column=0, sticky="w", padx=20, pady=(12, 22))
@@ -1089,8 +1103,8 @@ class WinDriverStudioApp(ctk.CTk):
         self.gpu_profile = ctk.CTkSegmentedButton(
             prof, values=["Jugar", "Crear contenido"], font=font(13, "semibold"), height=34,
             command=lambda v: self.settings.set("gpu_profile", "gaming" if v == "Jugar" else "studio"),
-            selected_color=C["ink"], selected_hover_color=C["ink"], unselected_color=C["tile"], fg_color=C["tile"],
-            unselected_hover_color=C["sep"], text_color=C["sub"])
+            selected_color=C["accent_soft"], selected_hover_color=C["accent_soft"], unselected_color=C["tile"],
+            fg_color=C["tile"], unselected_hover_color=C["sep"], text_color=C["ink"])
         self.gpu_profile.set("Crear contenido" if self.settings.get("gpu_profile") == "studio" else "Jugar")
         self.gpu_profile.pack(side="left")
         text(inner, "«Jugar» elige los controladores Game Ready, pensados para juegos nuevos. «Crear contenido» elige "

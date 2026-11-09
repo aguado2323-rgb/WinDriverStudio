@@ -10,6 +10,8 @@ from typing import Any
 
 from core import explain
 
+SHORT_STATUS = {"error": "No funciona", "warning": "Atención", "info": "Desconectado", "update": "Actualización",
+                "ok": "Funciona bien", "ignored": "Excluido"}
 SEVERITY_RANK = {"error": 0, "warning": 1, "update": 2, "info": 3, "ok": 4, "ignored": 5}
 
 
@@ -29,7 +31,7 @@ class DeviceView:
 
     @property
     def name(self) -> str:
-        return self.raw.get("name") or "Dispositivo sin nombre"
+        return explain.clean_name(self.raw.get("name") or "") or "Dispositivo sin nombre"
 
 
 @dataclass
@@ -165,18 +167,19 @@ def overview(hw: dict[str, Any], views: list[DeviceView]) -> dict[str, list[Node
     if cpu.get("cores"):
         sub.append(f"{cpu['cores']} núcleos")
     nodes: dict[str, Any] = {
-        "cpu": Node("cpu", "cpu", cpu.get("name", "Procesador"), ", ".join(sub) or "Procesador", "ok"),
+        "cpu": Node("cpu", "cpu", explain.clean_name(cpu.get("name", "Procesador")), ", ".join(sub) or "Procesador", "ok"),
         "ram": Node("ram", "ram", f"{ram.get('total_gb', '?')} GB de memoria",
                     f"{ram['speed']} MHz" if ram.get("speed") else "Memoria RAM", "ok"),
         "board": Node("board", "board", "Placa base",
-                      " ".join(x for x in (board.get("manufacturer", ""), board.get("product", "")) if x) or "Placa base",
+                      " ".join(x for x in (explain.clean_maker(board.get("manufacturer", "")), board.get("product", "")) if x)
+                      or "Placa base",
                       _worst([v for v in views if v.category == "Componentes de la placa base"]), "group:Componentes de la placa base"),
         "left": [], "right": [],
     }
     for g in hw.get("gpus") or []:
         vs = pick(g.get("device_id", ""))
         st, txt = _short_status(vs, "Funciona bien")
-        nodes["left"].append(Node(g.get("device_id", "gpu"), "gpu", g.get("name", "Tarjeta gráfica"), txt, st,
+        nodes["left"].append(Node(g.get("device_id", "gpu"), "gpu", explain.clean_name(g.get("name", "Tarjeta gráfica")), txt, st,
                                   f"device:{g.get('device_id', '')}"))
     disks = hw.get("disks") or []
     if disks:
