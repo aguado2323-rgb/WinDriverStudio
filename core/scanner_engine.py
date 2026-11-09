@@ -235,10 +235,31 @@ def export_inventory(devices: list[dict[str, Any]], destination: str, log: LogFn
     return str(path)
 
 
+MAX_INVENTORY_BYTES = 25_000_000
+_INVENTORY_FIELDS = ("name", "device_id", "manufacturer", "class", "hardware_id", "error_code", "error_text",
+                     "status", "present", "driver_version", "driver_date", "driver_provider", "inf_name",
+                     "signed", "signer", "ignored")
+
+
 def import_inventory(source: str, log: LogFn) -> dict[str, Any]:
-    data = json.loads(Path(source).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or "devices" not in data:
+    """Abre un inventario exportado. Se trata como dato no confiable: tamaño limitado y solo
+    los campos conocidos, convertidos a texto/número."""
+    path = Path(source)
+    if path.stat().st_size > MAX_INVENTORY_BYTES:
+        raise ValueError("El archivo es demasiado grande para ser un inventario.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("devices"), list):
         raise ValueError("El archivo no es un inventario de WinDriverStudio.")
+    clean = []
+    for d in data["devices"][:20_000]:
+        if not isinstance(d, dict):
+            continue
+        row = {k: d.get(k) for k in _INVENTORY_FIELDS}
+        for k, v in row.items():
+            if v is not None and not isinstance(v, (int, float, bool)):
+                row[k] = str(v)[:500]
+        clean.append(row)
+    data["devices"] = clean
     log(f"Inventario de {data.get('computer', '?')} ({data.get('generated_at', '?')}): "
         f"{data.get('device_count', len(data['devices']))} dispositivos.")
     return data
@@ -257,7 +278,7 @@ def install_local_drivers(folder: str, log: LogFn) -> bool:
     log(f"Encontrados {len(infs)} archivos .inf.")
     # Códigos 0 = OK, 3010 = OK con reinicio, 259 = nada que instalar (ya actualizado).
     res = run_command(["pnputil", "/add-driver", str(base / "*.inf"), "/subdirs", "/install"], log,
-                      ok_codes=(0, 259, 3010))
+                      ok_codes=(0, 259, 3010), timeout=3600)
     if res.returncode == 3010:
         log("Instalado. Reinicia el equipo para completar.")
     return res.returncode in (0, 259, 3010)

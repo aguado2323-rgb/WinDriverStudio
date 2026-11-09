@@ -19,9 +19,11 @@ from config.settings_manager import SettingsManager
 from core import (advanced_diagnostics as adv, backup_restore as bkp, gpu_assistant as gpu,
                   performance_profile as perf, repair_toolkit as repair, runtimes_dism as rt,
                   scanner_engine as scan)
-from core.process import AdminRequiredError, TaskRunner, is_admin
+from core.process import AdminRequiredError, CancelledError, TaskRunner, cancel_all, is_admin, reset_cancel
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+LOG_MAX_LINES = 4000          # el registro visible se recorta para no degradar la interfaz
+EVENTS_PER_TICK = 400         # eventos procesados por ciclo de la interfaz
 
 # ---------------------------------------------------------------------------
 # Tokens de diseño (claro, oscuro) — mismos valores que el mockup.
@@ -163,7 +165,6 @@ class WinDriverStudioApp(ctk.CTk):
         self.devices: list[dict[str, Any]] = []
         self.gpus: list[dict[str, Any]] = []
         self.restore_point_done = False
-        self.busy_count = 0
 
         ctk.set_appearance_mode(settings.get("appearance_mode", "system"))
         self.title("WinDriverStudio")
@@ -237,6 +238,11 @@ class WinDriverStudioApp(ctk.CTk):
                                            progress_color=C["accent"], fg_color=C["line"])
         self.progress.grid(row=0, column=1, sticky="e", padx=12)
         self.progress.grid_remove()
+        self.cancel_btn = ctk.CTkButton(head, text="Cancelar", width=72, height=24, fg_color="transparent",
+                                        text_color=C["error"], hover_color=C["line"], font=ctk.CTkFont(FONT, 12, "bold"),
+                                        command=self.cancel_tasks)
+        self.cancel_btn.grid(row=0, column=4, padx=(6, 0))
+        self.cancel_btn.grid_remove()
         ctk.CTkButton(head, text="Copiar", width=64, height=24, fg_color="transparent", text_color=C["muted"],
                       hover_color=C["line"], font=ctk.CTkFont(FONT, 12), command=self._copy_log).grid(row=0, column=2)
         ctk.CTkButton(head, text="Limpiar", width=64, height=24, fg_color="transparent", text_color=C["muted"],
@@ -264,8 +270,17 @@ class WinDriverStudioApp(ctk.CTk):
 
     # ---- utilidades --------------------------------------------------------
     def log(self, text: str) -> None:
+        self._append_log([text])
+
+    def _append_log(self, lines: list[str]) -> None:
+        """Una sola inserción por lote y recorte a LOG_MAX_LINES para que el Text de Tk no crezca sin límite."""
+        if not lines:
+            return
         stamp = dt.datetime.now().strftime("%H:%M:%S")
-        self.log_box.insert("end", f"{stamp}  {text}\n")
+        self.log_box.insert("end", "".join(f"{stamp}  {line}\n" for line in lines))
+        total = int(self.log_box.index("end-1c").split(".")[0])
+        if total > LOG_MAX_LINES:
+            self.log_box.delete("1.0", f"{total - LOG_MAX_LINES}.0")
         self.log_box.see("end")
 
     def _copy_log(self) -> None:
@@ -292,10 +307,23 @@ class WinDriverStudioApp(ctk.CTk):
         return True
 
     def run(self, fn: Callable, *args, on_done: Callable | None = None, change: bool = False,
-            change_label: str = "", **kwargs) -> None:
-        """Lanza una tarea en segundo plano. Si ``change`` es True y el switch está activo,
-        crea antes un punto de restauración (una vez por sesión)."""
+            change_label: str = "", key: str | None = None, **kwargs) -> None:
+        """Lanza una tarea en segundo plano.
+
+        - Una misma tarea (``key``) no se lanza dos veces a la vez (doble clic).
+        - Las acciones que modifican el sistema (``change``) son exclusivas entre sí: dos
+          instalaciones o reparaciones simultáneas pueden dejar el sistema a medias.
+        - Si el switch está activo, antes de la primera modificación se crea un punto de restauración.
+        """
+        key = key or ("change" if change else getattr(fn, "__qualname__", "tarea"))
         if change and self.needs_admin(change_label or "Esta acción"):
+            return
+        if self.runner.is_running(key):
+            self.log(f"«{change_label or getattr(fn, '__name__', key)}» ya está en marcha.")
+            return
+        if change and self.runner.is_running("change"):
+            self.notify("Espera a que termine", "Ya hay una acción que modifica el sistema en curso. "
+                        "Puedes seguir el progreso en el registro o cancelarla.", "warn")
             return
         if change and self.settings.get("create_restore_point") and not self.restore_point_done:
             def chained(log, _fn=fn, _args=args, _kw=kwargs):
@@ -304,24 +332,48 @@ class WinDriverStudioApp(ctk.CTk):
                                        "Desactiva el switch en Copias de seguridad si quieres continuar sin él.")
                 self.restore_point_done = True
                 return _fn(*_args, log=log, **_kw)
-            self._submit(chained, on_done=on_done)
+            self._submit(key, chained, on_done=on_done)
         else:
-            self._submit(fn, *args, on_done=on_done, **kwargs)
+            self._submit(key, fn, *args, on_done=on_done, **kwargs)
 
-    def _submit(self, fn, *args, on_done=None, **kwargs) -> None:
-        self.busy_count += 1
-        self.progress.grid()
-        self.progress.start()
-        self.runner.submit(fn, *args, on_done=on_done, **kwargs)
+    def _submit(self, key: str, fn, *args, on_done=None, **kwargs) -> None:
+        if not self.runner.busy():
+            reset_cancel()
+        if self.runner.submit(key, fn, *args, on_done=on_done, **kwargs) is not None:
+            self.progress.grid()
+            self.progress.start()
+            self.cancel_btn.grid()
+
+    def _task_finished(self, key: str) -> None:
+        """Deja la interfaz coherente aunque la tarea haya fallado o se haya cancelado."""
+        if key == "change":
+            self.apply_btn.configure(state="normal" if (self.pending_updates or self.pending_runtimes) else "disabled")
+        elif key == "quick_scan" and self.home_headline.cget("text") == "Analizando…":
+            self.home_headline.configure(text="El análisis no terminó")
+            self.home_sub.configure(text="Revisa el registro y vuelve a intentarlo.")
+
+    def cancel_tasks(self) -> None:
+        if not self.runner.busy():
+            return
+        if not self.confirm("Cancelar", "Se detendrán los comandos en curso. Cancelar una instalación a medias "
+                                        "puede requerir repetirla. ¿Cancelar?"):
+            return
+        n = cancel_all()
+        self.log(f"Cancelación solicitada ({n} proceso(s) detenidos). Las búsquedas de Windows Update "
+                 "terminan por sí solas y su resultado se descarta.")
 
     def _drain_events(self) -> None:
+        pending_logs: list[str] = []
         try:
-            while True:
+            for _ in range(EVENTS_PER_TICK):
                 ev = self.runner.events.get_nowait()
                 kind = ev[0]
                 if kind == "log":
-                    self.log(ev[1])
-                elif kind == "done":
+                    pending_logs.append(ev[1])
+                    continue
+                self._append_log(pending_logs)
+                pending_logs = []
+                if kind == "done":
                     if ev[1]:
                         try:
                             ev[1](ev[2])
@@ -329,19 +381,23 @@ class WinDriverStudioApp(ctk.CTk):
                             self.log(f"Error al mostrar el resultado: {exc}")
                 elif kind == "error":
                     exc = ev[2]
-                    self.log(f"Error: {exc}")
-                    if isinstance(exc, AdminRequiredError):
+                    if isinstance(exc, CancelledError):
+                        self.log("Operación cancelada.")
+                    elif isinstance(exc, AdminRequiredError):
+                        self.log(f"Error: {exc}")
                         self.notify("Se necesita Modo Administrador", str(exc), "warn")
                     else:
-                        self.log(ev[3].strip().splitlines()[-1])
-                        self.notify("La acción no se completó", str(exc), "error")
+                        self.log(f"Error: {exc}")
+                        self.notify("La acción no se completó", f"{exc}\n\nEl detalle está en el registro.", "error")
                 elif kind == "finished":
-                    self.busy_count = max(0, self.busy_count - 1)
-                    if self.busy_count == 0:
+                    self._task_finished(ev[1])
+                    if not self.runner.busy():
                         self.progress.stop()
                         self.progress.grid_remove()
+                        self.cancel_btn.grid_remove()
         except queue.Empty:
             pass
+        self._append_log(pending_logs)
         self.after(100, self._drain_events)
 
     def _set_theme(self, value: str) -> None:
@@ -369,6 +425,10 @@ class WinDriverStudioApp(ctk.CTk):
         return path or None
 
     def _on_close(self) -> None:
+        if self.runner.busy() and not messagebox.askyesno(
+                "Hay tareas en curso", "Si cierras ahora se detendrán los comandos en marcha, y una instalación "
+                "o reparación podría quedar a medias. ¿Cerrar de todos modos?", parent=self, icon="warning"):
+            return
         if self.settings.load_services_snapshot().get("services") and not messagebox.askyesno(
                 "Servicios en pausa", "Hay servicios pausados por el perfil de juego. ¿Salir sin restaurarlos?",
                 parent=self):
@@ -441,8 +501,11 @@ class WinDriverStudioApp(ctk.CTk):
             signatures = adv.audit_signatures(log) if audit else None
             return devices, updates, runtimes, signatures
 
+        if self.runner.is_running("quick_scan"):
+            return
         self.home_headline.configure(text="Analizando…")
-        self.run(job, on_done=self._quick_scan_done)
+        self.home_sub.configure(text="Windows Update puede tardar varios minutos. Puedes seguir usando la app.")
+        self.run(job, on_done=self._quick_scan_done, key="quick_scan")
 
     def _quick_scan_done(self, result) -> None:
         devices, updates, runtimes, signatures = result
@@ -496,12 +559,16 @@ class WinDriverStudioApp(ctk.CTk):
             return out
 
         def done(out):
+            self.apply_btn.configure(state="normal")
             reboot = out.get("drivers", {}).get("reboot_required")
             self.notify("Recomendaciones aplicadas",
                         "Instalación terminada." + (" Reinicia el equipo para completar." if reboot else ""))
             self.quick_scan()
 
+        self.apply_btn.configure(state="disabled")
         self.run(job, on_done=done, change=True, change_label="Aplicar recomendaciones")
+        if not self.runner.is_running("change"):
+            self.apply_btn.configure(state="normal")
 
     # ---- Dispositivos ------------------------------------------------------
     def _page_devices(self, page, title) -> None:
@@ -1101,9 +1168,18 @@ class WinDriverStudioApp(ctk.CTk):
                 self.backup_dir_label.configure(text=f"Destino: {self.settings.get(key)}")
 
     def save_winget(self) -> None:
-        for vendor, (e1, e2) in self.winget_entries.items():
-            self.settings.set(f"gpu_winget_ids.{vendor}", e1.get().strip())
-            self.settings.set(f"gpu_clean_install_args.{vendor}", e2.get().strip())
+        values = {}
+        try:
+            for vendor, (e1, e2) in self.winget_entries.items():
+                package_id = e1.get().strip()
+                values[vendor] = (gpu.validate_winget_id(vendor, package_id) if package_id else "",
+                                  " ".join(gpu.validate_installer_args(e2.get())))
+        except ValueError as exc:
+            self.notify("Ajuste no válido", str(exc), "warn")
+            return
+        for vendor, (package_id, args) in values.items():
+            self.settings.set(f"gpu_winget_ids.{vendor}", package_id)
+            self.settings.set(f"gpu_clean_install_args.{vendor}", args)
         self.log("Ajustes de paquetes gráficos guardados.")
 
     def lookup_winget(self) -> None:
