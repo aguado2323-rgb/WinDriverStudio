@@ -54,6 +54,7 @@ SNAPSHOT_FILE = CONFIG_DIR / "services_snapshot.json"
 DEFAULT_SETTINGS: dict[str, Any] = {
     "appearance_mode": "system",          # "light" | "dark" | "system"
     "create_restore_point": True,
+    "auto_check_updates": True,
     "gpu_profile": "gaming",               # "gaming" | "studio"
     "gpu_clean_install": False,
     "gpu_clear_shader_cache": False,

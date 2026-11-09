@@ -282,3 +282,49 @@ def install_local_drivers(folder: str, log: LogFn) -> bool:
     if res.returncode == 3010:
         log("Instalado. Reinicia el equipo para completar.")
     return res.returncode in (0, 259, 3010)
+
+
+# ---------------------------------------------------------------------------
+# Resumen del equipo para el esquema de la pantalla «Equipo»
+# ---------------------------------------------------------------------------
+_WIFI_WORDS = ("wi-fi", "wifi", "wireless", "wlan", "802.11")
+
+
+def hardware_summary(log: LogFn) -> dict[str, Any]:
+    """Piezas principales del equipo, con su PNPDeviceID para cruzarlas con el inventario."""
+    import wmi  # type: ignore
+
+    conn = wmi.WMI()
+    out: dict[str, Any] = {"cpu": {}, "ram": {}, "board": {}, "disks": [], "gpus": [], "net": [], "audio": []}
+    for p in conn.query("SELECT Name, NumberOfCores, NumberOfLogicalProcessors FROM Win32_Processor"):
+        out["cpu"] = {"name": " ".join(str(p.Name or "Procesador").split()), "cores": p.NumberOfCores,
+                      "threads": p.NumberOfLogicalProcessors}
+        break
+    total, speed = 0, 0
+    for m in conn.query("SELECT Capacity, ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory"):
+        total += int(m.Capacity or 0)
+        speed = max(speed, int(m.ConfiguredClockSpeed or m.Speed or 0))
+    out["ram"] = {"total_gb": round(total / 1_073_741_824), "speed": speed}
+    for b in conn.query("SELECT Manufacturer, Product FROM Win32_BaseBoard"):
+        out["board"] = {"manufacturer": (b.Manufacturer or "").strip(), "product": (b.Product or "").strip()}
+        break
+    for d in conn.query("SELECT Model, Size, PNPDeviceID, MediaType FROM Win32_DiskDrive"):
+        out["disks"].append({"name": (d.Model or "Disco").strip(), "device_id": d.PNPDeviceID or "",
+                             "size_gb": round(int(d.Size or 0) / 1_000_000_000)})
+    for g in conn.query("SELECT Name, PNPDeviceID, AdapterCompatibility FROM Win32_VideoController"):
+        out["gpus"].append({"name": g.Name or "Tarjeta gráfica", "device_id": g.PNPDeviceID or "",
+                            "maker": g.AdapterCompatibility or ""})
+    for n in conn.query("SELECT Name, PNPDeviceID, NetConnectionStatus FROM Win32_NetworkAdapter "
+                        "WHERE PhysicalAdapter = TRUE"):
+        name = n.Name or "Adaptador de red"
+        if not n.PNPDeviceID or n.PNPDeviceID.upper().startswith(("ROOT\\", "SWD\\")):
+            continue
+        out["net"].append({"name": name, "device_id": n.PNPDeviceID,
+                           "kind": "wifi" if any(w in name.lower() for w in _WIFI_WORDS) else "ethernet",
+                           "connected": n.NetConnectionStatus == 2})
+    for a in conn.query("SELECT Name, PNPDeviceID FROM Win32_SoundDevice"):
+        if a.PNPDeviceID and not a.PNPDeviceID.upper().startswith(("ROOT\\", "SWD\\")):
+            out["audio"].append({"name": a.Name or "Sonido", "device_id": a.PNPDeviceID})
+    log(f"Equipo: {out['cpu'].get('name', '?')}, {out['ram']['total_gb']} GB de memoria, "
+        f"{len(out['gpus'])} gráfica(s), {len(out['disks'])} disco(s).")
+    return out
