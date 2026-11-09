@@ -1,7 +1,7 @@
 # Versiones fijadas: builds reproducibles y sin actualizaciones sorpresa en la cadena de suministro.
 # Dependabot propone las subidas como Pull Request.
 customtkinter==5.2.2
-pywin32==308
+pywin32==312
 WMI==1.5.1
 psutil==6.1.1
 pyinstaller==6.11.1
