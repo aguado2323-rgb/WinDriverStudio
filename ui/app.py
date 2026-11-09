@@ -79,9 +79,9 @@ class Selectable(tk.Text):
 
     def _fit(self) -> None:
         try:
-            lines = self.count("1.0", "end-1c", "displaylines")
-            n = lines[0] if isinstance(lines, tuple) else (lines or 1)
-            self.configure(height=max(1, int(n)))
+            breaks = self.count("1.0", "end-1c", "displaylines")
+            n = (breaks[0] if isinstance(breaks, tuple) else breaks) or 0
+            self.configure(height=int(n) + 1)
         except tk.TclError:
             pass
 
@@ -891,8 +891,8 @@ class WinDriverStudioApp(ctk.CTk):
         col_h = max(board_y + 90, right_top + right_h)
         cpu_y = max(0, col_h / 2 - 110)
         design_h = max(col_h, cpu_y + 236) + 4
-        k = min(1.15, width / 940)
-        ox = max(0, (width - 940 * k) / 2)
+        k = min(1.15, width / 1000)
+        ox = max(0, (width - 1000 * k) / 2)
         cv.configure(height=int(design_h * k) + 4)
         mode = "dark" if is_dark() else "light"
 
@@ -942,18 +942,18 @@ class WinDriverStudioApp(ctk.CTk):
         line(trunk_x, min(all_left_cy + [cpu_y + 70]), trunk_x, max(all_left_cy + [cpu_y + 70]))
         for n, y in zip(left, ys_left):
             line(trunk_x, y + LH / 2, 310, y + LH / 2)
-            tile(n, 310, y, 260, LH, 42)
+            tile(n, 310, y, 300, LH, 42)
         line(trunk_x, board_cy, 310, board_cy)
-        tile(nodes["board"], 310, board_y, 260, 90, 46)
+        tile(nodes["board"], 310, board_y, 300, 90, 46)
         # tronco derecho
         if right:
-            t2 = 620
-            line(570, board_cy, t2, board_cy)
+            t2 = 660
+            line(610, board_cy, t2, board_cy)
             cys = [y + LH / 2 for y in ys_right]
             line(t2, min(cys + [board_cy]), t2, max(cys + [board_cy]))
             for n, y in zip(right, ys_right):
-                line(t2, y + LH / 2, 670, y + LH / 2)
-                tile(n, 670, y, 270, LH, 40)
+                line(t2, y + LH / 2, 710, y + LH / 2)
+                tile(n, 710, y, 290, LH, 40)
 
     # =======================================================================
     # CONTROLADORES
@@ -1168,9 +1168,9 @@ class WinDriverStudioApp(ctk.CTk):
             on_search = (lambda q=model.search_query(v, k, val): self.search_google(q)) if searchable else None
             on_copy = lambda value=val, label=k: self._copy(value, f"{label} copiado.")
             if searchable:
-                ctk.CTkButton(head, text="", image=icon("google-accent", 15), width=26, height=24, corner_radius=6,
+                ctk.CTkButton(head, text="", image=icon("google-accent", 18), width=30, height=28, corner_radius=6,
                               fg_color="transparent", hover_color=C["sep"], command=on_search).pack(side="right")
-            ctk.CTkButton(head, text="", image=icon("copy-accent", 15), width=26, height=24, corner_radius=6,
+            ctk.CTkButton(head, text="", image=icon("copy-accent", 18), width=30, height=28, corner_radius=6,
                           fg_color="transparent", hover_color=C["sep"], command=on_copy).pack(side="right")
             Selectable(cell, val, 14, True, on_search=on_search, on_copy=on_copy).grid(row=1, column=0, sticky="ew",
                                                                                      pady=(2, 0))
@@ -1353,7 +1353,7 @@ class WinDriverStudioApp(ctk.CTk):
             ctk.CTkLabel(row, text="", image=icon("gpu", 48)).pack(side="left", padx=(0, 14))
             t = ctk.CTkFrame(row, fg_color="transparent")
             t.pack(side="left")
-            text(t, g["name"], 16, "semibold").pack(anchor="w")
+            text(t, explain.clean_name(g["name"]), 16, "semibold").pack(anchor="w")
             maker = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel"}.get(g["vendor"], "Otro fabricante")
             text(t, f"{maker}. Controlador instalado: versión {g['driver_version']}.", 13, color="sub").pack(anchor="w")
 
