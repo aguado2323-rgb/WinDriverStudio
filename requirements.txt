@@ -1,0 +1,7 @@
+mcp==2.1.1
+polars==1.43.2
+pydantic==2.13.4
+starlette==1.6.0
+tzdata==2025.2
+httpx==0.28.1
+uvicorn==0.52.4

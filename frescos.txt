@@ -1,0 +1,101 @@
+# nombre | debe contener | no debe contener (además de lo común a su grupo) | kg habituales | cada cuántos días
+@ Fruta y verdura
+Banana|^bananas?||1|7
+Plátano macho|^platano macho||0.5|30
+Manzana roja dulce|^manzanas?&(roja|red|gala|royal)|acidulce,pink,fuji,golden|1|7
+Manzana Granny Smith|^manzanas?&(granny|verde)||1|10
+Manzana Fuji|^manzanas?&fuji||1|10
+Manzana Pink Lady|^manzanas?&pink||1|10
+Pera ercolina|^peras?&ercolina||1|14
+Pera limonera|^peras?&limonera||1|14
+Kiwi verde|^kiwis?|amarillo,gold,sungold,dorado,rojo|1|10
+Uva blanca sin semillas|^uvas?&blanca|con semilla,fin de ano,nochevieja,pelada,lata,12|0.5|10
+Uva roja o negra|^uvas?&(roja|negra)|fin de ano,nochevieja,pelada,lata,12|0.5|10
+Fresas|^(fresas?|freson(es)?)\b||0.5|10
+Arándanos|^arandanos?|rojo,deshidrat|0.25|10
+Frambuesas|^frambuesas?||0.25|10
+Moras|^moras?\b||0.15|14
+Cerezas|^cerezas?|licor|0.5|14
+Granada|^granadas?\b|aceituna,zumo|0.5|14
+Caqui|^(kaki|caqui|persimon|kakis|caquis)||1|10
+Mango|^mangos?\b||0.5|14
+Papaya|^papayas?||1|21
+Piña|^pina|rodaja,cortada|1.5|14
+Melón piel de sapo|melon|galia,cantaloup,amarillo,cortado,trozo|2.5|14
+Sandía|^(sandia|media sandia|cuarto sandia)||3|10
+Pomelo|^pomelos?||1|14
+Melocotón|^melocoton||1|10
+Nectarina|^nectarinas?||1|10
+Ciruela|^ciruelas?|pasa,seca,hueso|1|14
+Albaricoque|^albaricoques?||1|14
+Tomate en rama|^(tomates? (en )?rama|rama de tomates)|cherry|1|7
+Tomate cherry|^tomates?&cherry|kumato,tricolor,mix,variado|0.5|7
+Tomate rosa|^tomates?&rosa||1|10
+Tomate kumato o negro|^tomates?&(kumato|negro)|cherry|0.5|14
+Pepino|^pepinos?\b|holandes,almeria,pepinillo|0.5|7
+Pimiento verde|^pimientos?&verde|padron,rojo,tricolor|0.5|10
+Pimiento tricolor|^pimientos?&tricolor||0.5|14
+Berenjena|^berenjenas?||0.6|14
+Calabaza|^(calabazas?|media calabaza)|troce,cortada,trozo,dados|1|21
+Coliflor|^coliflor||1|14
+Repollo|repollo|rizado,cortado|1.5|21
+Lombarda|lombarda||1|30
+Coles de Bruselas|bruselas||0.5|30
+Puerros|^puerros?||0.5|14
+Cebolla roja o morada|^cebollas?&(roja|morada)|encurtida|0.5|21
+Cebolla dulce|^cebollas?&dulce|roja|1|21
+Cebolla tierna|^(cebollas?&tierna|cebolletas?)|vinagre,encurtida|0.3|21
+Apio|^apio||0.5|21
+Judías verdes planas|^judias?&verde|redonda,fina,alipende|0.5|14
+Judías verdes redondas|^judias?&verde&redonda|alipende|0.5|14
+Alcachofas|^alcachofas?||0.5|21
+Espárragos verdes|^esparragos?&verde|trigueros en,campanillo,alipende|0.25|21
+Champiñones enteros|^champinon|laminad,portobello,troce,relleno|0.3|14
+Champiñones laminados|^champinon&laminad|portobello|0.25|14
+Setas|^setas?\b|shiitake,laminada,mix,cardo|0.3|21
+Boniato|^(boniatos?|batatas?)|micro|1|21
+Remolacha cocida|^remolachas?|rallada|0.5|30
+Rabanitos|^raban||0.25|30
+Jengibre|^jengibre||0.1|45
+Pomelo rojo|^pomelos?&rojo||1|14
+@ Carne
+Contramuslos de pollo|contramuslos?&pollo|maiz,corral,deshues,filete,patata|0.8|14
+Contramuslos de pollo deshuesados|contramuslos?&pollo&(deshues|filete)|maiz,corral|0.6|14
+Alas de pollo|^(alas|alitas)&pollo|maiz,corral|0.8|14
+Cuartos traseros de pollo|(cuartos? traseros?|traseros?)&pollo|maiz,corral|1|21
+Pollo entero|^pollo&entero|maiz,corral,campero|1.8|14
+Solomillos de pollo|solomill&pollo|maiz|0.4|14
+Filetes de pechuga de pavo|^(filetes?|pechugas?)&pavo|contramuslo,lonchas,taco,fiambre,cocid,solomillo,entera,bloc,reducid,mini|0.4|14
+Solomillo de pavo|^solomillos?&pavo||0.4|21
+Solomillo de cerdo|^solomillos?&cerdo|iberic,vacuno,medallon,boletus,trufa|0.5|14
+Chuletas de cerdo|^chuletas?&cerdo|iberic,sajonia,aguja,duroc|0.6|14
+Chuletas de aguja de cerdo|^chuletas?&aguja|iberic|0.6|14
+Costillas de cerdo|^costillas?&cerdo|iberic|0.8|21
+Panceta de cerdo|^panceta|iberic,curada,torrezno,duroc|0.4|21
+Secreto de cerdo|secreto&cerdo|iberic|0.4|30
+Filetes de ternera para plancha|^filetes?&(vacuno|ternera|anojo)|empanar,higado,marinad,hamburg,buey|0.4|10
+Ternera para guisar|^(tacos?|carne|ragout|estofado|guiso)&(vacuno|ternera|anojo|guisar)|picada,cerdo,queso|0.5|21
+Entrecot de vacuno|entrecot|angus,madurad,cerdo|0.4|21
+Albóndigas de cerdo|^albondigas?&cerdo|vacuno,pollo,pavo,salsa,vegeta|0.4|21
+Hamburguesas de vacuno|^(burger|hamburguesas?)&(vacuno|ternera|anojo|vaca)|cerdo,mini,angus,madurad,buey,wagyu,cebolla,queso,meat|0.4|14
+Hamburguesas de pollo|^(burger|hamburguesas?)&pollo|mini,gremlins,crunchy,meat,espinaca,queso|0.4|14
+Conejo|^(conejo|medio conejo)||1|30
+Chuletas de cordero|^chuletas?&cordero||0.5|30
+Codornices|^codorni||0.5|45
+@ Pescado
+Dorada|^doradas?||0.5|14
+Lubina|^lubinas?|superior|0.5|14
+Filetes de lubina|filetes?&lubina||0.3|14
+Merluza en rodajas|rodajas?&merluza||0.5|14
+Sardinas|^sardinas?|albo|0.5|21
+Boquerones|^boqueron||0.5|21
+Trucha|trucha||0.4|21
+Mejillones frescos|^mejillon|cocid|1|21
+Calamar|^calamar(es)?|anilla,romana,relleno,patas,albo,grande|0.5|21
+Sepia|^sepias?||0.5|21
+Pulpo cocido|pulpo&cocid||0.3|45
+Langostinos cocidos|^langostinos?&cocid||0.4|21
+Gambas|^gambas?|cocida,pelad,alistada|0.4|21
+Atún fresco|^(rodajas?|filetes?|lomos?|atun)&atun|alipende,claro|0.4|21
+Emperador|(emperador|pez espada)||0.4|21
+Bacalao fresco|^(filetes?|lomos?|bacalao)&bacalao|ingles,dorado,trozo,migas,desalad,desmig,salad|0.4|21
