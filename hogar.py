@@ -763,14 +763,26 @@ def leer_superfudis(datos: dict, consultas: list[str]) -> list[dict]:
             continue
         for o in item.get("offers") or []:
             cadena = _cadena_en(o.get("retailer"))
-            precio, pu = o.get("price_eur"), o.get("eur_per_unit")
-            unidad = _COMPARA.get(str(o.get("comparison_unit") or "").lower())
-            if not (cadena and o.get("name") and precio and pu and unidad):
+            precio = o.get("price_eur")
+            if not (cadena and o.get("name") and precio):
+                continue
+            nombre = " ".join(str(o["name"]).split())
+            # Primero lo que dice el nombre; muchas ofertas llegan sin precio por kilo.
+            pu, unidad = o.get("eur_per_unit"), _COMPARA.get(str(o.get("comparison_unit") or "").lower())
+            if t := tamano(nombre):
+                cantidad, unidad = t
+            elif pu and unidad:
+                cantidad = float(precio) / float(pu)
+            elif re.search(r"\b(?:a granel|al peso)\b", nombre, re.I):
+                cantidad, unidad = 1.0, "kg"
+            else:
+                continue
+            if cantidad <= 0:
                 continue
             url = str(o.get("source_url") or "")
             salida.append({"i": consultas.index(item["query"]), "cadena": cadena,
-                           "nombre": " ".join(str(o["name"]).split()), "marca": o.get("brand") or "",
-                           "precio": float(precio), "q": round(float(precio) / float(pu), 4),
+                           "nombre": nombre, "marca": o.get("brand") or "",
+                           "precio": float(precio), "q": round(cantidad, 4),
                            "unidad": unidad, "url": url if url.startswith("https://") else None})
     return salida
 
@@ -788,6 +800,8 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
             return False
     else:
         pedidas = set(normaliza(re.sub(r"\(.*?\)|\d+\S*|, cualquier marca", " ", d["nombre"])))
+        if (f := clave.startswith("p:") and _origen(clave)) and f.get("marca_blanca"):
+            pedidas -= f["_marca"]  # a un Hacendado le corresponde la marca propia de la otra
         if len(pedidas & set(normaliza(o["nombre"]))) < max(1, len(pedidas) * .6):
             return False
     if d["cantidad"] and not d["cantidad"] / 13 < o["q"] < d["cantidad"] * 3:
@@ -796,12 +810,29 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
     return not ref or min(ref) / 2.5 < o["precio"] / o["q"] < max(ref) * 2.5
 
 
-def _consulta(clave: str) -> str:
+MARCAS_PROPIAS = ("", "Carrefour", "Auchan", "El Corte Inglés")
+
+
+def _consulta(clave: str, marca: str = "") -> str:
+    """Lo que se pregunta; con la marca propia de una cadena responden con la suya, no con la cara."""
     d = describe(clave)
+    nombre, medida = d["nombre"].replace(", cualquier marca", ""), ""
     if clave.startswith("b:") and d["cantidad"]:
         n = 1 if d["cantidad"] == 6 and d["unidad"] == "L" else d["cantidad"]  # briks sueltos
-        return f"{d['nombre']} {cant_texto(n, d['unidad'])}"
-    return d["nombre"].replace(", cualquier marca", "")
+        medida = cant_texto(n, d["unidad"])
+    elif (f := clave.startswith("p:") and _origen(clave)) and f.get("marca_blanca"):
+        nombre = " ".join(w for w in nombre.split() if not set(normaliza(w)) & f["_marca"])
+    return " ".join(x for x in (nombre, marca, medida) if x)
+
+
+def _preguntas(clave: str) -> list[tuple[str, str]]:
+    """Un producto de marca se pregunta una vez; lo genérico, también por la marca de cada cadena."""
+    f = _origen(clave) if clave.startswith("p:") else None
+    if clave.startswith("t:") or (f and not f.get("marca_blanca")):
+        return [(clave, "")]
+    activas = ajustes()["cadenas"]
+    return [(clave, m) for m, c in zip(MARCAS_PROPIAS, (None, "carrefour", "alcampo", "hipercor"))
+            if c is None or c in activas]
 
 
 def cant_texto(n: float, u: str) -> str:
@@ -810,77 +841,108 @@ def cant_texto(n: float, u: str) -> str:
     return f"{n:g} {u}"
 
 
-_pedidas: list[str] = []
+_cola: list[tuple[str, str]] = []  # (clave, marca propia) por preguntar
 despertar = threading.Event()
 
 
 def pedir_externos(claves: list[str]) -> int:
-    """Pone en cola lo que se está mirando ahora; devuelve cuánto queda por consultar."""
+    """Pone delante lo que se está mirando ahora; devuelve cuánto queda por consultar."""
     if not any(c in ajustes()["cadenas"] for c in EXTERNAS):
         return 0
     hace = (dt.datetime.now() - dt.timedelta(hours=48)).isoformat()
     ya = {r["clave"] for r in q("SELECT clave FROM consultas WHERE fecha>?", hace)}
-    nuevas = [c for c in claves if c not in ya]
+    nuevas = [c for c in dict.fromkeys(claves) if c not in ya]
     with _cerrojo:
-        _pedidas[:] = (nuevas + [c for c in _pedidas if c not in nuevas])[:30]
+        en_cola = {c for c, _ in _cola}
+        delante = [p for c in nuevas for p in (
+            [x for x in _cola if x[0] == c] if c in en_cola else _preguntas(c))]
+        _cola[:] = (delante + [p for p in _cola if p[0] not in nuevas])[:120]
     if nuevas:
         despertar.set()
     return len(nuevas)
 
 
-def _pendientes(maximo: int) -> list[str]:
-    """Por orden: lo que se busca, la lista y habituales (a diario) y los básicos (cada 5 días)."""
-    with _cerrojo:
-        claves, _pedidas[:] = _pedidas[:maximo], _pedidas[maximo:]
+def _rellenar() -> None:
+    """Sin nada que mirar: la lista y habituales a diario, y todos los básicos cada 5 días."""
     ahora = dt.datetime.now()
     ayer = (ahora - dt.timedelta(hours=24)).isoformat()
-    claves += [r["clave"] for r in q("""SELECT clave FROM (SELECT clave FROM lista UNION
-        SELECT clave FROM habituales) WHERE clave NOT IN (SELECT clave FROM consultas WHERE fecha>?)""", ayer)
-               if r["clave"] not in claves]
-    if not claves and _toca("basicos", horas=0, reintento=1 / 6):  # una tanda cada 10 minutos
+    claves = [r["clave"] for r in q("""SELECT clave FROM (SELECT clave FROM lista UNION
+        SELECT clave FROM habituales) WHERE clave NOT IN (SELECT clave FROM consultas WHERE fecha>?)""", ayer)]
+    if not claves and not _cola and _toca("basicos", horas=0, reintento=1 / 6):  # cada 10 minutos
         viejo = (ahora - dt.timedelta(days=5)).isoformat()
         ya = {r["clave"] for r in q("SELECT clave FROM consultas WHERE fecha>?", viejo)}
-        claves = [f"b:{i}" for i in REGLAS if f"b:{i}" not in ya]
-    return claves[:maximo]
+        claves = [f"b:{i}" for i in REGLAS if f"b:{i}" not in ya][:5]
+    nuevas = [p for c in claves for p in _preguntas(c)]
+    with _cerrojo:
+        en_cola = {c for c, _ in _cola}
+        _cola.extend(p for p in nuevas if p[0] not in en_cola)
 
 
 def actualizar_externos(maximo: int = 10) -> int:
-    """Una petición con hasta 10 productos (su API admite 3 por minuto y no da catálogos)."""
+    """Una petición con hasta 10 preguntas (su API admite 3 por minuto y no da catálogos)."""
     activas = [c for c in EXTERNAS if c in ajustes()["cadenas"]]
     if not activas:
         return 0
-    claves = _pendientes(maximo)
-    if not claves:
+    _rellenar()
+    with _cerrojo:
+        tanda = _cola[:maximo]
+    if not tanda:
         return 0
-    consultas = [_consulta(c) for c in claves]
-    r = httpx.post(SUPERFUDIS, timeout=90, json={
-        "items": [{"query": c, "quantity": 1} for c in consultas],
-        "retailers": [EXTERNAS[c] for c in activas], "include_delivery": False},
-        headers={"User-Agent": "cesta-casa/2.0 (uso domestico)"})
-    r.raise_for_status()
-    datos = r.json()
+    consultas = [_consulta(*p) for p in tanda]
+    try:
+        r = httpx.post(SUPERFUDIS, timeout=90, json={
+            "items": [{"query": c, "quantity": 1} for c in dict.fromkeys(consultas)],
+            "retailers": [EXTERNAS[c] for c in activas], "include_delivery": False},
+            headers={"User-Agent": "cesta-casa/2.0 (uso domestico)"})
+        r.raise_for_status()
+        datos = r.json()
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in (400, 422):  # una pregunta que no admite no atasca la cola
+            _quitar(tanda)
+        raise
     (DATOS / "superfudis-ultima.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1))
-    ahora, propias, guardados = dt.datetime.now().isoformat(), ofertas(claves), 0
-    mejores: dict[tuple[str, str], dict] = {}
-    for o in leer_superfudis(datos, consultas):
-        clave, cadena = claves[o["i"]], o["cadena"]
-        suyas = {c: f for c, f in propias[clave].items() if c in CON_CATALOGO}
-        if cadena in activas and _fiable(clave, o, suyas) and (
-                (clave, cadena) not in mejores
-                or o["precio"] / o["q"] < mejores[clave, cadena]["precio"] / mejores[clave, cadena]["q"]):
-            mejores[clave, cadena] = o
-    for clave in claves:  # lo que ya no se ofrece, fuera
-        q("DELETE FROM externos WHERE clave=? AND manual=0", clave)
-    for (clave, cadena), o in mejores.items():
-        q("INSERT OR IGNORE INTO externos VALUES(?,?,?,?,?,?,?,?,?,0)", clave, cadena,
-          o["nombre"][:120], o["precio"], o["q"], o["unidad"], None, o["url"], ahora)
-        guardados += 1
+    claves = list(dict.fromkeys(c for c, _ in tanda))
+    guardados = guardar_externos([c for c, _ in tanda], leer_superfudis(datos, consultas), activas)
+    _quitar(tanda)
+    ahora = dt.datetime.now()
+    with _cerrojo:
+        faltan = {c for c, _ in _cola}
     for c in claves:
-        q("INSERT OR REPLACE INTO consultas VALUES(?,?)", c, ahora)
+        if c not in faltan:  # ronda completa: lo que ya no se ofrece, fuera
+            q("DELETE FROM externos WHERE clave=? AND manual=0 AND fecha<?", c,
+              (ahora - RONDA).isoformat())
+            q("INSERT OR REPLACE INTO consultas VALUES(?,?)", c, ahora.isoformat())
     if guardados:
         cambio()
-    log.info("Superfudis: %d productos pedidos, %d precios aceptados", len(claves), guardados)
-    return len(claves)
+    log.info("Superfudis: %d preguntas, %d precios aceptados, %d en cola", len(tanda), guardados, len(_cola))
+    return len(tanda)
+
+
+RONDA = dt.timedelta(hours=6)
+
+
+def _quitar(tanda: list[tuple[str, str]]) -> None:
+    with _cerrojo:
+        _cola[:] = [p for p in _cola if p not in tanda]
+
+
+def guardar_externos(claves: list[str], leidas: list[dict], activas: list[str]) -> int:
+    """Se queda, por cadena, con la oferta fiable más barata por kilo de toda la ronda."""
+    ahora, propias, guardados = dt.datetime.now(), ofertas(list(dict.fromkeys(claves))), 0
+    for o in leidas:
+        clave, cadena = claves[o["i"]], o["cadena"]
+        suyas = {c: f for c, f in propias[clave].items() if c in CON_CATALOGO}
+        if cadena not in activas or not _fiable(clave, o, suyas):
+            continue
+        v = q("SELECT * FROM externos WHERE clave=? AND cadena=?", clave, cadena)
+        if v and (v[0]["manual"] and not _caducado(v[0]["fecha"])
+                  or v[0]["fecha"] > (ahora - RONDA).isoformat() and v[0]["q"]
+                  and v[0]["precio"] / v[0]["q"] <= o["precio"] / o["q"]):
+            continue
+        q("INSERT OR REPLACE INTO externos VALUES(?,?,?,?,?,?,?,?,?,0)", clave, cadena,
+          o["nombre"][:120], o["precio"], o["q"], o["unidad"], None, o["url"], ahora.isoformat())
+        guardados += 1
+    return guardados
 
 
 # ------------------------------------------------------------- OpenStreetMap
