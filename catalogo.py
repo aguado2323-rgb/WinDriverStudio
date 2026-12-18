@@ -32,7 +32,8 @@ Cadena = Literal["mercadona", "dia", "ahorramas"]
 # ---------------------------------------------------------------- unidades
 _NUM = r"(\d+(?:[.,]\d+)?)"
 _MULTI = re.compile(rf"(\d+)\s*(?:uds?\.?\s*)?x\s*{_NUM}\s*(kg|grs?|g|ml|cl|l)\b", re.I)
-_PACK = re.compile(r"\bpack[\s-]*(?:de\s*)?(\d+)\b", re.I)
+_PACK = re.compile(r"\bpack[\s-]*(?:de\s*)?(\d+)\b(?!\s*(?:kg|grs?|g|ml|cl|l)\b)", re.I)
+_PACK_DE = re.compile(rf"\bpack[\s-]*(?:de\s*)?(\d+)\s+[a-zñáéíóú]+\s+de\s+{_NUM}\s*(kg|grs?|g|ml|cl|l)\b", re.I)
 _SIMPLE = re.compile(rf"(?<![\w.,]){_NUM}\s*(kg|kilos?|grs?|g|ml|cl|litros?|l)\b(?!['’])", re.I)
 _LAVADOS = re.compile(r"(\d+)\s*(?:lavados?|lav)\b", re.I)
 _UDS = re.compile(r"(\d+)\s*(?:unidades|uds?\.?|u|rollos|pañales)(?![\w])", re.I)
@@ -57,7 +58,7 @@ def tamano(nombre: str) -> tuple[float, str] | None:
     if re.match(r"bolsas? (de )?basura", nombre, re.I):  # los litros son la capacidad
         m = _UDS.search(nombre)
         return (float(m[1]), "ud") if m else None
-    if m := _MULTI.search(nombre):
+    if m := _MULTI.search(nombre) or _PACK_DE.search(nombre):
         factor, base = _A_BASE[m[3].lower()]
         return int(m[1]) * _f(m[2]) * factor, base
     if m := _SIMPLE.search(nombre):

@@ -804,6 +804,8 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
             pedidas -= f["_marca"]  # a un Hacendado le corresponde la marca propia de la otra
         elif f and not f["_marca"] <= set(normaliza(f"{o['nombre']} {o['marca']}")):
             return False  # una Asturiana solo se compara con Asturiana
+        if f and not set(normaliza(f["nombre"])[:1]) <= set(normaliza(o["nombre"])):
+            return False  # una «banana con chocolate» no es una galleta con chocolate
         if len(pedidas & set(normaliza(f"{o['nombre']} {o['marca']}"))) < max(1, len(pedidas) * .6):
             return False
     if d["cantidad"] and not d["cantidad"] / 13 < o["q"] < d["cantidad"] * 3:
@@ -812,19 +814,20 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
     return not ref or min(ref) / 2.5 < o["precio"] / o["q"] < max(ref) * 2.5
 
 
-MARCAS_PROPIAS = ("", "Carrefour", "Auchan", "El Corte Inglés")
+# «» pregunta con la medida y «*» sin ella: responden cosas distintas y a veces solo acierta una.
+VARIANTES = {"": None, "Carrefour": "carrefour", "Alcampo": "alcampo", "*": None}
 
 
 def _consulta(clave: str, marca: str = "") -> str:
     """Lo que se pregunta; con la marca propia de una cadena responden con la suya, no con la cara."""
     d = describe(clave)
     nombre, medida = d["nombre"].replace(", cualquier marca", ""), ""
-    if clave.startswith("b:") and d["cantidad"]:
+    if clave.startswith("b:") and d["cantidad"] and not marca:
         n = 1 if d["cantidad"] == 6 and d["unidad"] == "L" else d["cantidad"]  # briks sueltos
         medida = cant_texto(n, d["unidad"])
     elif (f := clave.startswith("p:") and _origen(clave)) and f.get("marca_blanca"):
         nombre = " ".join(w for w in nombre.split() if not set(normaliza(w)) & f["_marca"])
-    return " ".join(x for x in (nombre, marca, medida) if x)
+    return " ".join(x for x in (nombre, marca.strip("*"), medida) if x)
 
 
 def _preguntas(clave: str) -> list[tuple[str, str]]:
@@ -833,8 +836,8 @@ def _preguntas(clave: str) -> list[tuple[str, str]]:
     if clave.startswith("t:") or (f and not f.get("marca_blanca")):
         return [(clave, "")]
     activas = ajustes()["cadenas"]
-    return [(clave, m) for m, c in zip(MARCAS_PROPIAS, (None, "carrefour", "alcampo", "hipercor"))
-            if c is None or c in activas]
+    return [(clave, m) for m, c in VARIANTES.items() if (c is None or c in activas)
+            and (m != "*" or _consulta(clave, m) != _consulta(clave))]
 
 
 def cant_texto(n: float, u: str) -> str:
@@ -858,7 +861,7 @@ def pedir_externos(claves: list[str]) -> int:
         en_cola = {c for c, _ in _cola}
         delante = [p for c in nuevas for p in (
             [x for x in _cola if x[0] == c] if c in en_cola else _preguntas(c))]
-        _cola[:] = (delante + [p for p in _cola if p[0] not in nuevas])[:120]
+        _cola[:] = (delante + [p for p in _cola if p[0] not in nuevas])[:400]
     if nuevas:
         despertar.set()
     return len(nuevas)
@@ -916,7 +919,9 @@ def actualizar_externos(maximo: int = 10) -> int:
             q("INSERT OR REPLACE INTO consultas VALUES(?,?)", c, ahora.isoformat())
     if guardados:
         cambio()
-    log.info("Superfudis: %d preguntas, %d precios aceptados, %d en cola", len(tanda), guardados, len(_cola))
+    vacias = sum(not i.get("offers") for i in datos.get("items") or [])
+    log.info("Superfudis: %d preguntas (%d sin respuesta), %d precios aceptados, %d en cola",
+             len(tanda), vacias, guardados, len(_cola))
     return len(tanda)
 
 
