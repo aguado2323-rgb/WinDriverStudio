@@ -66,9 +66,9 @@ def bd() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS fotos(sku TEXT PRIMARY KEY, url TEXT, fecha TEXT);
         CREATE TABLE IF NOT EXISTS varios(k TEXT PRIMARY KEY, v TEXT);
         """)
-        if _bd.execute("PRAGMA user_version").fetchone()[0] < 4:  # cambió cómo se pregunta y se mide
+        if _bd.execute("PRAGMA user_version").fetchone()[0] < 5:  # cambió cómo se pregunta y se mide
             _bd.executescript("DELETE FROM externos WHERE manual=0; DELETE FROM consultas;"
-                              "DELETE FROM varios WHERE k='osm_intento';PRAGMA user_version=4;")
+                              "DELETE FROM varios WHERE k='osm_intento';PRAGMA user_version=5;")
     return _bd
 
 
