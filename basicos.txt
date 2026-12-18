@@ -1,0 +1,104 @@
+# id | nombre | categoría | debe contener (regex, & = y) | no debe contener | cantidad | unidad | opciones (b=marca blanca, g=granel €/kg) | cada cuántos días
+leche-semi|Leche semidesnatada|Lácteos y huevos|^leche&semidesnatada|lactosa,fresca,calcio,omega,cabra,proteina,bio,ecolog,a2,oveja,polvo,condens,pastoreo|6|L|b|7
+leche-entera|Leche entera|Lácteos y huevos|^leche&entera|lactosa,fresca,calcio,cabra,proteina,bio,ecolog,a2,oveja,polvo,condens,pastoreo|6|L|b|7
+leche-desnatada|Leche desnatada|Lácteos y huevos|^leche&\bdesnatada|semi,lactosa,fresca,calcio,cabra,proteina,bio,ecolog,polvo,condens,fibra|6|L|b|7
+leche-sin-lactosa|Leche semidesnatada sin lactosa|Lácteos y huevos|^leche&semidesnatada&sin lactosa|proteina,calcio,fresca|6|L|b|7
+bebida-avena|Bebida de avena|Lácteos y huevos|^bebida&avena|cafe,chocolate,cacao,barista,almendra,bio,ecolog,sin azucar,0%|1|L|b|7
+huevos-l|Huevos L, docena|Lácteos y huevos|^huevos&(grandes|\bl\b|clase l)|codorniz,cocido,ecolog,camper|12|ud|b|10
+huevos-camperos|Huevos camperos|Lácteos y huevos|^huevos&camper|codorniz,cocido|12|ud|b|10
+yogur-natural|Yogur natural|Lácteos y huevos|^yogur&natural|griego,estilo griego,liquido,cabra,oveja,desnatad,0%,0 %,azucarad,edulcor,bifidus,cremoso,soja,bio,proteina,lactosa,beber,ecolog,entero,pasto,artesan,azucar,bulgar|0.75|kg|b|7
+yogur-griego|Yogur griego natural|Lácteos y huevos|^yogur&grieg&natural|ligero,light,0%,azucar,edulcor,proteina,lactosa,stracc,desnatad|0.75|kg|b|10
+yogur-sabores|Yogur de fresa|Lácteos y huevos|^yogur&fresa|griego,liquido,beber,0%,desnatad,bifidus,natural,proteina,soja,trozos,lactosa,danonino,chocolate,kefir,bio,platano,dulce,petit,mini,bolita,frutas,nata,cremoso,queso,cereal|0.5|kg|b|10
+mantequilla|Mantequilla sin sal|Lácteos y huevos|^mantequilla|con sal,salada,ligera,light,ajo,cacahuete,lactosa,galleta,facil,untar,porcion,mini,\bsal\b(?<!sin sal)|0.25|kg|b|30
+nata-cocinar|Nata para cocinar|Lácteos y huevos|^nata&cocina|lactosa,vegetal,fresca,soja|0.6|L|b|21
+queso-lonchas|Queso fundido en lonchas|Lácteos y huevos|^queso&(fundido|sandwich)&(loncha|sandwich)|light,ligero,0%,cabra,cheddar,burger,proteina,porcion,gouda,havarti,emmental,sabor,pavo,vegetal,crema,untar,barra|0.3|kg|b|14
+queso-rallado|Queso rallado para fundir|Lácteos y huevos|^queso&rallad|light,bufala,lactosa,proteina,polvo,curado,oveja,cuatro,cinco,4 ,parmesano,grana,vegano,cheddar,emmental|0.2|kg|b|21
+queso-fresco-batido|Queso fresco batido 0 %|Lácteos y huevos|queso&batido|fresa,frutos,vainilla,sabor,lactosa,coco,limon|0.5|kg|b|10
+platano|Plátano de Canarias|Fruta y verdura|^platano&canari|yogur,bio,macho,deshidrat,afortunado|1|kg|g|7
+manzana-golden|Manzana golden|Fruta y verdura|^manzana&golden|bio,compota,zumo,ecolog|1|kg|g|7
+naranja-mesa|Naranjas|Fruta y verdura|^naranja|zumo,bio,sanguina,mermelada,amarga,refresco,confit,ecolog,bebida|2|kg|g|7
+mandarina|Mandarinas|Fruta y verdura|^mandarina|bio,zumo,hoja,almibar,ecolog,gajos|1|kg|g|7
+pera-conferencia|Pera conferencia|Fruta y verdura|^pera&conferencia|bio,almibar|1|kg|g|10
+limon|Limones|Fruta y verdura|^limon|bio,refresco,zumo,sorbete,helado,exprimido,caramar,caviar,ecolog,limonada|0.5|kg|g|14
+aguacate|Aguacates|Fruta y verdura|^aguacate|light,aceite,guacamole,bio,mayonesa,untable,congelado|0.5|kg|g|10
+tomate-ensalada|Tomate de ensalada|Fruta y verdura|^tomate&(ensalada)|frito,triturado,cherry,bio,seco,rallado,tarro|1|kg|g|7
+tomate-pera|Tomate pera|Fruta y verdura|^tomate&pera|entero,lata,triturado,bio,cherry,pelado,seco,frasco|1|kg|g|7
+cebolla|Cebollas|Fruta y verdura|^cebolla|morada,roja,frita,picad,dulce,tierna,troce,crujiente,francesa,polvo,congelad,caramel,deshidr,cebollino,chalota,corta,fresca,blanca,sofrit,asada,granulada,cebollita,molida,carmencita,alipende|1|kg|g|14
+patata|Patatas|Fruta y verdura|^patatas?|frita,bravas,gajo,prefrit,congel,chips,guarnicion,micro,bio,sabor,churrer,ondulada,lisas,cocida,campesina,onduladas,panadera,paja,light,puré,pure,nueva,baston,corte,artesana,gourmet,ajo,asar,onda,jamon,aceite,ruffles,lays,vinagre,sal|3|kg|g|14
+zanahoria|Zanahorias|Fruta y verdura|^zanahoria|rallad,baby,bio,tarro,frasco,bote,crema,tiras,manojo,ecolog,mini,bastones|1|kg|g|10
+calabacin|Calabacín|Fruta y verdura|^calabacin|blanco,espiral,crema,congelad,bio,ecolog,troc,luna,redondo|1|kg|g|10
+pimiento-rojo|Pimiento rojo|Fruta y verdura|^pimiento&rojo|verde,asado,piquillo,frasco,tarro,lata,tiras,congelad,ultracong,bio,picante,freir,trico|0.5|kg|g|14
+ajo|Ajos|Fruta y verdura|^ajos?\b|polvo,granul,grano,negro,perejil,picad,pasta,tierno,congelad,molid,tritur,puerro,pelad,laminado,frito,troce,arriero,carmencita|0.25|kg|g|30
+lechuga|Lechuga iceberg|Fruta y verdura|^lechuga iceberg|cortad,mezcla,ensalada,alipende,bolsa|1|ud||7
+brocoli|Brócoli|Fruta y verdura|^brocoli|congelad,bio,crema,ultracong,arroz,coliflor,alipende,vegecampo,empanad,micro,ybarra|0.5|kg|g|14
+espinacas|Espinacas frescas|Fruta y verdura|^espinacas?|congelad,crema,garbanzo,porcion,bio,tarro,bechamel,ultracong,frasco,baby,vegecampo|0.3|kg||10
+pollo-pechuga|Pechuga de pollo entera|Carne|^pechugas?&pollo&(enter|pechuga de pollo$)|congelad,braseado,asad,cocid,finas,adob,empan,horno,aldelis,corral,campero|1|kg|g|7
+pollo-filetes|Filetes de pechuga de pollo|Carne|pechuga&(filete|filetead)|pavo,empan,congelad,cocid,adob,finas,marinad,ajillo,limon,corral,barbacoa,villaroy|0.6|kg|g|7
+pollo-muslos|Muslos o jamoncitos de pollo|Carne|(jamoncito|muslo)&pollo?|pavo,asad,congelad,deshues,adob,confit,barbacoa,marinad,cocid,filete,contramuslo|1|kg|g|14
+carne-picada|Carne picada mixta (vacuno y cerdo)|Carne|(picada|preparado|burger meat)&(mixta|vacuno y cerdo|vacuno cerdo|cerdo y vacuno)|boloñesa,congelad,albondiga,hamburg|0.5|kg|g|10
+carne-picada-vacuno|Carne picada de vacuno|Carne|(picada|burger meat)&(vacuno|ternera|anojo)|cerdo,mixta,boloñesa,congelad,hamburg,albondiga,mini,angus,miguel,gluten free|0.5|kg|g|10
+lomo-cerdo|Filetes de lomo de cerdo|Carne|^filetes?&lomo&cerdo|adobad,iberic,cabeza,embuch,ajillo,relleno|0.6|kg|g|10
+jamon-cocido|Jamón cocido extra en lonchas|Charcutería|^jamon&cocido&extra|pavo,ahumad,taquito,tiras,fiambre,iberic,braseado,reducid,bajo en sal,sin sal,mini,asado|0.2|kg|b|7
+pavo-lonchas|Pechuga de pavo en lonchas|Charcutería|pechuga&pavo|braseada,filete,adobad,fresc,taquito,ahumad,solomillo,tiras,pollo,horno,asada,reducid,baja en,bajo en,sin sal,finas,trufa,proteina,hierbas,bloc,mini|0.2|kg|b|7
+jamon-serrano|Jamón serrano en lonchas|Charcutería|^jamon&(serrano|curado)|iberic,taquito,tacos,tiras,paleta,deshues,pieza,bodega,virutas,hueso,croqueta,cebo,reducido,al corte|0.2|kg|b|14
+chorizo|Chorizo en lonchas|Charcutería|^chorizo&(loncha|extra|vela)|iberic,picante,sarta,barbacoa,parrilla,pavo,fresc,asar,cular,criollo,taquito,dulce herr|0.2|kg|b|21
+salmon|Filetes o lomos de salmón|Pescado|^(filete|filetes|lomos?|salmon)&\bsalmon\b|ahumad,marinad,natural,rosado,salvaje,templad,verdura,al corte,merluza|0.5|kg|g|14
+merluza-congelada|Filetes de merluza congelados|Congelados|^filetes?&merluza|huevo,empanad,rebozad,andaluza,romana,relleno,crujiente,harina,salsa,enharin,grandes|0.4|kg|b|14
+varitas-merluza|Varitas o palitos de merluza|Congelados|(varitas|palitos)&(merluza|pescado)|gluten,surimi,cangrejo|0.5|kg|b|21
+guisantes|Guisantes congelados|Congelados|^guisantes?|lata,frasco,tarro,bote,crema,jamon,seco,natural,snack,conserva,wasabi,extrafinos|0.75|kg|b|30
+verdura-menestra|Menestra congelada|Congelados|menestra|tarro,frasco,lata,bote,natural|0.75|kg|b|30
+pizza-jamon|Pizza de jamón y queso|Congelados|^pizza&jamon&queso|mini,gluten,bacon,integral,champin,familiar,york y,piccol,infantil|0.4|kg|b|14
+croquetas|Croquetas de jamón|Congelados|^croquetas?&jamon|gluten,iberic,mini,pollo,casera,refriger|0.5|kg|b|21
+atun-oliva|Atún claro en aceite de oliva|Despensa|^atun&claro&oliva|jalap,aceituna,ventresca,frasco,tarro,migas,virgen,tomate,escabeche,ensalada,limon,cebolla,pimiento,reducid,bajo en|0.36|kg|b|21
+atun-girasol|Atún en aceite de girasol|Despensa|^atun&girasol|claro,bajo en,picante,reducid,listado|0.65|kg|b|21
+arroz-redondo|Arroz redondo|Despensa|^arroz&redondo|integral,d.o,bomba,calasparra,pack,vasito,senia,largo,brillante,sabor\b|1|kg|b|30
+arroz-largo|Arroz largo|Despensa|^arroz&largo|integral,basmati,vasito,vaporiz,rojo,salvaje,brillante,jazmin|1|kg|b|30
+macarrones|Macarrones|Despensa|^macarron|integral,huevo,vegetal,gluten,queso,boloñ,tomate,espelta,lenteja,tricolor,ecolog,bio,gratin,fino,listo,carbonara|1|kg|b|21
+espaguetis|Espaguetis|Despensa|^(espaguetis?|spaghetti)|integral,huevo,gluten,carbonara,boloñ,fresc,espelta,negro,bio,ecolog,integrales,calabac,konjac|1|kg|b|21
+tomate-frito|Tomate frito|Despensa|^tomate frito|casero,sarten,bio,ecolog,sin azucar,0%,oliva,cebolla,artesan,light,estilo,albahaca|0.55|kg|b|14
+tomate-triturado|Tomate triturado|Despensa|^tomate&triturado|ajo,albahaca,bio,ecolog|0.8|kg|b|21
+garbanzos|Garbanzos cocidos|Despensa|^garbanzos?&(cocid|tarro|frasco|bote)|seco,espinaca,callos,frito,snack,harina,tostad,bio,ecolog,verdura,chorizo,remojo,cocido madr,plato,curry,pollo,ensalada,mini|0.4|kg|b|21
+lentejas|Lentejas cocidas|Despensa|^lentejas?&cocid|chorizo,riojana,verdura,bio,ecolog,crema,snack,estofad,vegetal,curry,quinoa,roja|0.4|kg|b|21
+alubias|Alubias blancas cocidas|Despensa|^alubias?&blanca&cocid|roja,pinta,negra,chorizo,seca,bio,verdina,ecolog,tomate,verdura|0.4|kg|b|30
+aove-1|Aceite de oliva virgen extra 1 L|Despensa|^aceite&oliva&virgen extra|spray,picual,hojiblanca,arbequina,ecolog,trufa,bio,monodosis,gran seleccion,sin filtrar,premium,reserva,temprana,cornicabra|1|L|b|30
+aove-5|Aceite de oliva virgen extra 5 L|Despensa|^aceite&oliva&virgen extra|spray,picual,ecolog,trufa,bio,monodosis,gran seleccion|5|L|b|90
+girasol|Aceite de girasol|Despensa|^aceite&girasol|oleico,spray,freir,frei|1|L|b|30
+vinagre|Vinagre de vino|Despensa|^vinagre&vino|jerez,modena,tinto,reserva,crema,manzana,limpieza,rosado,ecolog|1|L|b|90
+sal|Sal fina|Despensa|^sal\b&(fina|mesa|marina)|gruesa,gorda,lavavajillas,ban,escama,yodada,sodio,ahumada,himalaya,hierbas,potasio|1|kg|b|180
+azucar|Azúcar blanco|Despensa|^azucar|moreno,glas,glass,terron,vainill,sobre,coco,integral,panela,cana,stevia,perla,bolsita|1|kg|b|60
+harina-trigo|Harina de trigo|Despensa|^harina&trigo|fuerza,integral,reposteria,bizcoch,rebozar,espelta,pizza,freir,maiz,sarraceno,tempura,levadura,pan|1|kg|b|90
+galletas-maria|Galletas María|Despensa|^galletas?&maria|chocolate,gluten,integral,mini,sin azucar,0%,hojaldrada,miel,dorada,rellena,digestive,espelta,tostada,avena|0.8|kg|b|21
+cereales-copos|Copos de maíz (corn flakes)|Despensa|corn flakes|azucarad,chocolate,miel,gluten,bio,tortita,integral,arroz,inflad,trigo|0.5|kg|b|21
+avena-copos|Copos de avena|Despensa|copos&avena|chocolate,gluten,miel,instant,barrita,galleta,bebida,crujiente|0.5|kg|b|30
+cafe-molido|Café molido natural 500 g|Despensa|^cafe&molido&natural|descaf,colombia,espresso,ecolog,bio,brasil,etiopia,intenso,arabica,origen|0.5|kg|b|21
+cafe-capsulas|Cápsulas de café compatibles Nespresso|Despensa|cafe&(capsula|capsulas)|descaf,dolce,tassimo,leche,cortado,bio,colombia,lungo,brasil,etiopia,nescafe,starbucks,lavazza,marcilla,capuc,arabica,peru|20|ud|b|21
+cacao-soluble|Cacao soluble|Despensa|^(cacao|preparado)&(soluble|instantaneo|cacao)|puro,0%,sin azucar,fibra,desgras,sobres,batido,avellana,crema|0.8|kg|b|45
+miel|Miel de flores|Despensa|^miel&(flores|mil flores)|romero,azahar,eucalip,brezo,ecolog,bio,castan|0.5|kg|b|90
+mermelada-fresa|Mermelada de fresa|Despensa|^(mermelada|confitura)&fresa|diet,light,sin azucar,0%,bio,ecolog,mini,porcion|0.35|kg|b|45
+mahonesa|Mayonesa|Despensa|^(mayonesa|mahonesa)|light,ligera,ajo,ensalad,vegana,gluten,picante,0%,kimchi,trufa,lima,proteina,sobres,oliva,girasol|0.45|L|b|45
+ketchup|Kétchup|Despensa|^ketchup|0%,sin azucar,picante,zero,ecolog,curry,bio,cero|0.56|kg|b|60
+caldo-pollo|Caldo de pollo|Despensa|^caldo&pollo|bajo en sal,pastilla,cubito,casero,concentrad,sin sal,verdura,ecolog,polvo,bio,fideo|1|L|b|21
+pan-molde|Pan de molde blanco|Panadería|^pan&molde&blanco|integral,corteza,gluten,familiar,artesan,brioche,sin azucar,cereal,0%,natural|0.46|kg|b|7
+pan-molde-integral|Pan de molde integral|Panadería|^pan&molde&integral|corteza,gluten,cereal,centeno,semilla,espelta,0%,familiar,avena,artesan,masa madre|0.46|kg|b|7
+barra-pan|Barra de pan|Panadería|^barra|integral,cereal,chocolate,gluten,turron,centeno,energet,labios,proteina,espelta,congelad,surimi,precocid,semilla,queso,helado,fuet,sesamo,cacao,nougat,campes,rustic|0.25|kg||3
+tortillas-trigo|Tortillas de trigo|Panadería|^(tortillas?|wraps?)&(trigo|mexican|fajita|wrap)|maiz,integral,chips,nacho,mini,gluten,patata,proteina,espinaca,remolacha,frit,totopos|0.36|kg|b|21
+agua|Agua mineral|Bebidas|^agua&mineral|gas,coco,micelar,sabor,tonica,limon,destil,hielo,infantil,bronchales,solan,fontvella,lanjaron,bezoya,evian|8|L||7
+cocacola-zero|Coca-Cola Zero|Bebidas|coca-?\s?cola&(zero|cero)|cafeina,cherry,vainill,lima,limon,vidrio,mini,oreo|2|L||14
+zumo-naranja|Zumo de naranja 100 %|Bebidas|^zumo&naranja|nectar,zanahoria,pina,mango,refriger,mandarina,platano,mini,concentrad,sin azucar,con leche,melocoton,uva,manzana,ecolog,sanguina,200|1|L|b|14
+cerveza|Cerveza clásica en lata|Bebidas|^cerveza&(lata|clasica|especial|rubia|lager|steinburg|ramblers|hofburg|argus)|sin alcohol,0,0%,sin,limon,tostada,radler,negra,botell,gluten,alhambra,ipa,trigo,botella,vidrio,barril,artesan,mahou,heineken,estrella,amstel,san miguel,cruzcampo,voll,1906,desperados,corona|1.98|L|b|21
+papel-higienico|Papel higiénico|Hogar|^papel&higienico|humedo,seda,compact,mega,doble rollo,perfum,reciclad,infantil,wc,extra suave,acolchad|12|ud|b|21
+papel-cocina|Papel de cocina|Hogar|papel&cocina|horno,aluminio,film,vegetal,decorad,bobina,azul,gigante|3|ud|b|21
+servilletas|Servilletas blancas|Hogar|^servilletas?|decora,color,lino,navid,bolsillo,humed,refrescante,cumple,roja,estampad,verde,negra,azul,cocktail,gafas,suave,bicolor|200|ud|b|45
+detergente-liquido|Detergente líquido lavadora|Limpieza|^detergente&(liquido|gel)|bebe,lana,delicad,prendas,negr,oscura,a mano,capsul,vajill,lavavaj,quitamanch,deporte,asevi,sensitiv,desinf,mancha,pastill|45|lavado|b|45
+suavizante|Suavizante|Limpieza|^suavizante|cabello,pelo,bebe,perlas,mimosin,flor,toallitas,vernel,acondic,lenor,sensi,concentrado botella,talco|80|lavado|b|45
+lavavajillas-mano|Lavavajillas a mano|Limpieza|^lavavajillas|maquina,capsul,pastill,fairy,tableta,abrillant,sal,todo en,mistol,recarga,polvo,aloe,gel,ultra,frutos|1.3|L|b|30
+lavavajillas-capsulas|Pastillas lavavajillas|Limpieza|lavavajillas&(pastill|capsul|tableta)|finish,fairy,somat,polvo,sensit,sun,eco,excell|36|ud|b|30
+lejia|Lejía|Limpieza|^lejia|detergente,lavadora,perfum,color,espuma,gel,apta,limon,pino,neutrex,conejo,estrella,ropa,blanca,bano,pistola,alimentaria|2|L|b|45
+fregasuelos|Fregasuelos|Limpieza|^(fregasuelos|limpiador suelos?|friegasuelos)|madera,parquet,asevi,ajax,don limpio,insect,lejia,bioalcohol,mascota,robot,flota,amoniac,tenn,pato,disiclin,marmol|1.5|L|b|30
+bolsas-basura|Bolsas de basura 30 L|Limpieza|^bolsas?&basura&30 ?l|10 l,50 l,perro,compost,industrial,comunidad,reciclado,envases,cubo alto,extra|40|ud|b|30
+gel-ducha|Gel de ducha|Higiene|^gel&(ducha|bano)|bebe,infantil,nino,exfoli,hombre,\bmen\b,sanex,nivea,dove,natural honey,toja,magno,palmolive,moussel,lactovit,heno,intimo,solido,tulipan,axe,fa\b,nb,byly,espum,sport,nb,nb,instituto,mini,viaje|0.75|L|b|30
+champu|Champú familiar|Higiene|^champu|seco,anticasp,infantil,nino,bebe,pantene,elvive,garnier,herbal,h&s,tresemme,syoss,perro,fructis,johnson,loreal,mascota,timotei,color,tratamiento,hombre,rizo,liso,tenid,planeta,flex,danad,men,platano,cebolla,matific,gato,tenido,piojo,volumen,antigrasa,zinc,mercurio|0.75|L|b|30
+pasta-dientes|Pasta de dientes|Higiene|^(pasta|dentifrico|crema dental)&(dientes|dentifric|dental)|infantil,junior,nino,kids,colgate,sensodyne,oral-b,oral b,signal,parogen,licor,blanquea,blanc,alimentic,sensi,galleta,integral,huevo,fresca,espagu,lacitos,fideo,hojaldre,queso,vegetal,rellen,gluten,trigo,lenteja,arroz,sopa,choco,avellan,quebrad,almeja,binaca,encias,carbon,lacer,yotuel,desmaquill,aceituna,anchoa,almendra,curry,sesamo,te,gallo,barilla,garofalo,filo,te|0.1|L|b|30
+panales-t4|Pañales talla 4|Bebé y niños|panal&talla ?4|dodot,huggies,pants,nino,nina,noche,bano,moltex,bragui,chelino|44|ud|b|14
+panales-t5|Pañales talla 5|Bebé y niños|panal&talla ?5|dodot,huggies,pants,nino,nina,noche,bano,moltex,bragui,chelino|40|ud|b|14
+toallitas|Toallitas para bebé|Bebé y niños|toallitas?|desmaquill,gafas,wc,higienic,multiuso,limpia,cocina,bano,suelo,intima,perro,mascota,cristal,dodot,huggies,coche,antibac,hidroalc,refresc,desinf,color,johnson,chelino,muebles,micelar,polvo,repelente,quitam,vitro,mosq,facial,agua|72|ud|b|14
