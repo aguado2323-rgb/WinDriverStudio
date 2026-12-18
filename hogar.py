@@ -66,9 +66,9 @@ def bd() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS fotos(sku TEXT PRIMARY KEY, url TEXT, fecha TEXT);
         CREATE TABLE IF NOT EXISTS varios(k TEXT PRIMARY KEY, v TEXT);
         """)
-        if _bd.execute("PRAGMA user_version").fetchone()[0] < 3:  # precios externos mal medidos
+        if _bd.execute("PRAGMA user_version").fetchone()[0] < 4:  # cambió cómo se pregunta y se mide
             _bd.executescript("DELETE FROM externos WHERE manual=0; DELETE FROM consultas;"
-                              "DELETE FROM varios WHERE k='osm_intento';PRAGMA user_version=3;")
+                              "DELETE FROM varios WHERE k='osm_intento';PRAGMA user_version=4;")
     return _bd
 
 
@@ -802,7 +802,9 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
         pedidas = set(normaliza(re.sub(r"\(.*?\)|\d+\S*|, cualquier marca", " ", d["nombre"])))
         if (f := clave.startswith("p:") and _origen(clave)) and f.get("marca_blanca"):
             pedidas -= f["_marca"]  # a un Hacendado le corresponde la marca propia de la otra
-        if len(pedidas & set(normaliza(o["nombre"]))) < max(1, len(pedidas) * .6):
+        elif f and not f["_marca"] <= set(normaliza(f"{o['nombre']} {o['marca']}")):
+            return False  # una Asturiana solo se compara con Asturiana
+        if len(pedidas & set(normaliza(f"{o['nombre']} {o['marca']}"))) < max(1, len(pedidas) * .6):
             return False
     if d["cantidad"] and not d["cantidad"] / 13 < o["q"] < d["cantidad"] * 3:
         return False
@@ -926,6 +928,11 @@ def _quitar(tanda: list[tuple[str, str]]) -> None:
         _cola[:] = [p for p in _cola if p not in tanda]
 
 
+def _con_marca(o: dict) -> str:
+    nombre = o["nombre"][:1].upper() + o["nombre"][1:]
+    return nombre if not o["marca"] or plano(o["marca"]) in plano(nombre) else f"{nombre}, {o['marca'].title()}"
+
+
 def guardar_externos(claves: list[str], leidas: list[dict], activas: list[str]) -> int:
     """Se queda, por cadena, con la oferta fiable más barata por kilo de toda la ronda."""
     ahora, propias, guardados = dt.datetime.now(), ofertas(list(dict.fromkeys(claves))), 0
@@ -940,7 +947,7 @@ def guardar_externos(claves: list[str], leidas: list[dict], activas: list[str]) 
                   and v[0]["precio"] / v[0]["q"] <= o["precio"] / o["q"]):
             continue
         q("INSERT OR REPLACE INTO externos VALUES(?,?,?,?,?,?,?,?,?,0)", clave, cadena,
-          o["nombre"][:120], o["precio"], o["q"], o["unidad"], None, o["url"], ahora.isoformat())
+          _con_marca(o)[:120], o["precio"], o["q"], o["unidad"], None, o["url"], ahora.isoformat())
         guardados += 1
     return guardados
 
