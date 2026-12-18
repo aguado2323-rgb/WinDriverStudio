@@ -66,9 +66,9 @@ def bd() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS fotos(sku TEXT PRIMARY KEY, url TEXT, fecha TEXT);
         CREATE TABLE IF NOT EXISTS varios(k TEXT PRIMARY KEY, v TEXT);
         """)
-        if _bd.execute("PRAGMA user_version").fetchone()[0] < 5:  # cambió cómo se pregunta y se mide
+        if _bd.execute("PRAGMA user_version").fetchone()[0] < 6:  # cambió cómo se pregunta y se mide
             _bd.executescript("DELETE FROM externos WHERE manual=0; DELETE FROM consultas;"
-                              "DELETE FROM varios WHERE k='osm_intento';PRAGMA user_version=5;")
+                              "DELETE FROM varios WHERE k='osm_intento';PRAGMA user_version=6;")
     return _bd
 
 
@@ -806,6 +806,9 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
             return False  # una Asturiana solo se compara con Asturiana
         if f and not set(normaliza(f["nombre"])[:1]) <= set(normaliza(o["nombre"])):
             return False  # una «banana con chocolate» no es una galleta con chocolate
+        suyo = set(f["_t"]) if f else pedidas
+        if (set(normaliza(o["nombre"])) - suyo) & (_CLAVE - {"extra"}):
+            return False  # ni integral, ni bio, ni fresca si no se ha pedido así
         if len(pedidas & set(normaliza(f"{o['nombre']} {o['marca']}"))) < max(1, len(pedidas) * .6):
             return False
     if d["cantidad"] and not d["cantidad"] / 13 < o["q"] < d["cantidad"] * 3:
@@ -815,7 +818,7 @@ def _fiable(clave: str, o: dict, propias: dict) -> bool:
 
 
 # «» pregunta con la medida y «*» sin ella: responden cosas distintas y a veces solo acierta una.
-VARIANTES = {"": None, "Carrefour": "carrefour", "Alcampo": "alcampo", "*": None}
+VARIANTES = {"": None, "Carrefour": "carrefour", "Alcampo": "alcampo", "Auchan": "alcampo", "*": None}
 
 
 def _consulta(clave: str, marca: str = "") -> str:

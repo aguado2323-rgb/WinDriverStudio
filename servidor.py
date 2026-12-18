@@ -130,7 +130,7 @@ def _ver(que: str, quien: str, p: dict) -> dict:
                               if x["ofertas"] or x["clave"] in hab]}
     if que == "buscar":
         prods = hogar.buscar(p.get("q", "")[:80])
-        mirando = hogar.pedir_externos([x["clave"] for x in prods[:8]]) if p.get("pedir") else 0
+        mirando = hogar.pedir_externos([x["clave"] for x in prods[:6]]) if p.get("pedir") else 0
         return {"productos": prods, "consultando": mirando}
     if que == "candidatos":
         return {"productos": hogar.candidatos(p["clave"], p["cadena"], p.get("q", "")[:80])}
